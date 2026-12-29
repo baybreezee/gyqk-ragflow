@@ -20,6 +20,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"ragflow/internal/agentic_rag"
 )
 
 func TestAgenticTablePreview(t *testing.T) {
@@ -62,5 +64,30 @@ func TestAgenticTablePreview(t *testing.T) {
 	bad["content_with_weight"] = overlap + "X"
 	if matches(note, bad) {
 		t.Fatal("accepted mismatch after the first 256 characters")
+	}
+}
+
+func TestAgenticTableNoteIdentity(t *testing.T) {
+	reg := agentic_rag.NewEvidenceRegistry()
+	reg.Stamp("cafe")
+	reg.Stamp("abcd")
+	note := map[string]any{"id": "abcd", "doc_id": "doc", "doc_type_kwd": "text", "content_with_weight": "original cited note"}
+	table := testChartRow()
+	table["doc_type_kwd"], table["id"], table["img_id"] = "table", "cafe", "kb-cafe"
+	hit, evidence, ok := chartFromEvidence("kb", "abcd", reg.IDs(), note, table)
+	if !ok || hit.key != "cafe" || hit.noteID != "abcd" || hit.ref != 1 || !strings.Contains(evidence, "[ID:1]\nSource text: original cited note") {
+		t.Fatalf("lost original note or storage key: %+v %s", hit, evidence)
+	}
+	v := newAgenticSourceView("kb", nil, reg)
+	v.hit, v.sent = hit, true
+	if v.receipt("result [ID:0]") != "" || !strings.Contains(v.receipt("result [ID:1]"), "chunk_id=cafe note_id=abcd") {
+		t.Fatal("expected receipt only for the cited note")
+	}
+	for field, bad := range map[string]any{"doc_id": "other", "kb_id": "other", "img_id": "kb-ff", "id": "abcd"} {
+		invalid := maps.Clone(table)
+		invalid[field] = bad
+		if _, _, ok := chartFromEvidence("kb", "abcd", reg.IDs(), note, invalid); ok {
+			t.Errorf("accepted invalid %s", field)
+		}
 	}
 }

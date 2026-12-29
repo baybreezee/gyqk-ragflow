@@ -73,7 +73,7 @@ func newAgenticSourceView(kb string, docs []string, reg *agentic_rag.EvidenceReg
 }
 
 func (v *agenticSourceView) Info(context.Context) (*schema.ToolInfo, error) {
-	return &schema.ToolInfo{Name: "view_source", Desc: "Open one original PDF figure or table already found in this turn. Use the numeric ref on its chunk, not a page number or chunk_id. Prefer the visual with the legend/axis needed for the follow-up search. Wait for its result before searching again.",
+	return &schema.ToolInfo{Name: "view_source", Desc: "Open one original PDF figure or table already found in this turn. A table description can also open its uniquely matched original. Use the numeric ref on its chunk, not a page number or chunk_id. Prefer the visual with the legend/axis needed for the follow-up search. Wait for its result before searching again.",
 		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 			"ref": {Type: schema.Integer, Required: true, Desc: "Number in ref on the retrieved passage."},
 		})}, nil
@@ -102,7 +102,7 @@ func (v *agenticSourceView) InvokableRun(ctx context.Context, args string, _ ...
 	if len(rows) != 1 || runtime.IntFromMap(rows[0], "available_int") != 1 {
 		return unavailable, nil
 	}
-	hit, _, ok := citedAgenticChart(v.kb, []string{id}, ids, rows)
+	hit, _, ok := citedAgenticChart(ctx, v.kb, []string{id}, ids, rows)
 	if !ok || (v.docs != nil && !slices.Contains(v.docs, hit.doc)) {
 		return unavailable, nil
 	}
@@ -171,10 +171,14 @@ func (v *agenticSourceView) receipt(answer string) string {
 		return ""
 	}
 	normalized := agentic_rag.ExpandCommaCitations(RepairBadCitationFormats(ExtractVisibleAnswer(answer)), len(v.registry.IDs()))
-	if !slices.Contains(agentic_rag.CitedIDsFromMarkers(normalized, v.registry), v.hit.key) {
+	citedID := v.hit.key
+	if v.hit.noteID != "" {
+		citedID = v.hit.noteID
+	}
+	if !slices.Contains(agentic_rag.CitedIDsFromMarkers(normalized, v.registry), citedID) {
 		return ""
 	}
-	return fmt.Sprintf("Agentic view_source: chunk_id=%s pdf_page=%d images=1 result=sent cited=true follow_up=%s", v.hit.key, v.hit.page, v.followUp)
+	return fmt.Sprintf("Agentic view_source: %s pdf_page=%d images=1 result=sent cited=true follow_up=%s", v.hit.receiptIDs(), v.hit.page, v.followUp)
 }
 
 type sourceViewModel struct {

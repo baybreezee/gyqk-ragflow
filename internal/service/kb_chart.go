@@ -50,6 +50,7 @@ var chartObjectKey = regexp.MustCompile(`^[a-fA-F0-9]{1,64}$`)
 
 type kbChart struct {
 	kb, doc, key string
+	noteID       string // Only set when the cited note and the stored image have different IDs.
 	ref, page    int
 }
 

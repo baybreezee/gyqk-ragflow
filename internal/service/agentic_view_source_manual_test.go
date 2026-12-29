@@ -19,9 +19,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -220,7 +223,7 @@ func TestAgenticViewSourceManual(t *testing.T) {
 	reg := agentic_rag.NewEvidenceRegistry()
 	reg.Stamp(id)
 	ctx = agentic_rag.WithEvidenceRegistry(tokenizer.WithRunUsage(ctx), reg)
-	hit, _, ok := citedAgenticChart(kb, []string{id}, reg.IDs(), fetchChunksByIDs(ctx, ds, []string{id}))
+	hit, _, ok := citedAgenticChart(ctx, kb, []string{id}, reg.IDs(), fetchChunksByIDs(ctx, ds, []string{id}))
 	if !ok || hit.page != 39 {
 		t.Fatal("MVP0 G4 source unavailable")
 	}
@@ -276,4 +279,77 @@ func TestAgenticViewSourceManual(t *testing.T) {
 	if !slices.Contains(cited, id) || !tableSource || !run.searched.Load() || !strings.Contains(answer, "0.0318") || !strings.Contains(answer, "23.7") || !strings.Contains(answer, "绿") || !strings.Contains(strings.ToLower(answer), "less than high school") {
 		t.Fatal("MVP0 incomplete visual-search chain")
 	}
+}
+
+// TestTableNoteReplay reads a known citation from a real corpus, but captures
+// the model request on loopback. It never posts a chat or calls an external LLM.
+func TestTableNoteReplay(t *testing.T) {
+	dialog, id, kb := os.Getenv("VIEW_TEST_DIALOG"), os.Getenv("TABLE_NOTE_ID"), os.Getenv("RAGFLOW_CHART_KB_ID")
+	if dialog == "" || id == "" || kb == "" {
+		t.Skip("set VIEW_TEST_DIALOG, TABLE_NOTE_ID and RAGFLOW_CHART_KB_ID")
+	}
+	common.InitLogger("error", common.FileOutput{}, "")
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("table replay failed (%T)", err)
+		}
+	}
+	must(server.Init(""))
+	must(dao.InitDB())
+	must(engine.InitDocEngine(ctx))
+	must(storage.Init(ctx))
+	defer storage.CloseStorage()
+	chat, err := dao.NewChatDAO().GetByID(ctx, dao.DB, dialog)
+	must(err)
+	if chat == nil || chat.UserID == "" || !slices.Contains(chatDatasetIDs(chat), kb) {
+		t.Fatal("dataset not bound")
+	}
+	ctx = permission.WithIdentity(ctx, chat.UserID, chat.TenantID)
+	reg := agentic_rag.NewEvidenceRegistry()
+	reg.Stamp(id)
+	ctx = agentic_rag.WithEvidenceRegistry(tokenizer.WithRunUsage(ctx), reg)
+	rows := fetchChunksByIDs(ctx, []string{kb}, reg.IDs())
+	if len(rows) != 1 || common.FirstEngineString(rows[0]["doc_type_kwd"]) != "text" {
+		t.Fatal("missing text note")
+	}
+	preview := chunksFormat(rows)
+	attachTablePreviews(ctx, []string{kb}, rows, preview)
+	key := common.FirstEngineString(preview[0]["source_table_id"])
+	if key == "" || key == id || preview[0]["image_id"] != kb+"-"+key {
+		t.Fatal("missing independent table preview")
+	}
+	v := newAgenticSourceView(kb, nil, reg)
+	reply, err := v.InvokableRun(ctx, `{"ref":0}`)
+	must(err)
+	_, msgs := v.prepare(ctx, []*schema.Message{schema.ToolMessage(reply, "v", schema.WithToolName("view_source"))})
+	if len(msgs) != 2 || v.hit.key != key || v.hit.noteID != id || len(reg.IDs()) != 1 || v.receipt("[ID:0]") == "" {
+		t.Fatal("view_source did not use the original note")
+	}
+	uri := *msgs[1].UserInputMultiContent[1].Image.URL
+	if !strings.HasPrefix(uri, "data:image/") {
+		t.Fatal("missing image")
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Messages []struct{ Content json.RawMessage }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Messages) != 2 ||
+			!bytes.Contains(request.Messages[1].Content, []byte(uri)) ||
+			!bytes.Contains(request.Messages[1].Content, []byte(fmt.Sprintf("PDF page %d [ID:0]", v.hit.page))) {
+			t.Error("review did not send the same original with the note reference")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"checked [ID:0]"},"finish_reason":"stop"}],"usage":{"total_tokens":25}}`)
+	}))
+	defer api.Close()
+	driver := models.NewOpenAIAPICompatibleModel(map[string]string{"default": api.URL}, models.URLSuffix{Chat: "chat/completions"})
+	m := models.NewChatModelWithInfo(driver, new("model"), &models.APIConfig{ApiKey: new("local-test")}, &models.ModelInfo{ContextLength: 65536, ModelTypes: []string{"image2text"}}, "")
+	got, receipt := verifyAgenticChart(ctx, kb, "读原表", "draft [ID:0]", reg, m, &models.ChatConfig{}, fetchChunksByIDs)
+	if got != "checked [ID:0]" || !strings.Contains(receipt, v.hit.receiptIDs()) || !strings.Contains(receipt, "result=verified") {
+		t.Fatalf("review failed: %s", receipt)
+	}
+	t.Logf("table note → PDF page %d, matching preview, active view and review, retained ref 0", v.hit.page)
 }

@@ -49,7 +49,7 @@ func TestAgenticChartScope(t *testing.T) {
 	wrong["img_id"] = "kb-aa"
 	for _, kind := range []string{"image", "table"} {
 		row["doc_type_kwd"] = kind
-		hit, _, ok := citedAgenticChart("kb", []string{"ff", "aa"}, []string{"aa", "ff"}, []map[string]any{wrong, row})
+		hit, _, ok := citedAgenticChart(t.Context(), "kb", []string{"ff", "aa"}, []string{"aa", "ff"}, []map[string]any{wrong, row})
 		if !ok || hit.ref != 1 || hit.key != "ff" || hit.page != 39 {
 			t.Fatalf("wrong %s %+v", kind, hit)
 		}
@@ -57,7 +57,7 @@ func TestAgenticChartScope(t *testing.T) {
 	for field, v := range map[string]any{"doc_type_kwd": "text", "docnm_kwd": "x.txt", "img_id": "kb-aa", "kb_id": "other", "position_int": [][]int{{1, 2, 3, 4, 5}, {2, 3, 4, 5, 6}}, "id": "aa", "doc_id": ""} {
 		bad := maps.Clone(row)
 		bad[field] = v
-		if _, _, ok := citedAgenticChart("kb", []string{"ff"}, []string{"ff"}, []map[string]any{bad}); ok {
+		if _, _, ok := citedAgenticChart(t.Context(), "kb", []string{"ff"}, []string{"ff"}, []map[string]any{bad}); ok {
 			t.Fatalf("accepted %s", field)
 		}
 	}

@@ -86,12 +86,24 @@ func matchesTablePreview(note, table map[string]any) bool {
 		strings.HasPrefix(common.FirstEngineString(note["content_with_weight"]), body[i:])
 }
 
-// Only enrich the display payload. Never add a source to model evidence,
-// replace the cited text or change the citation numbering.
+// Keep the cited text and numbering; only the display payload gains a preview.
 func attachTablePreviews(ctx context.Context, datasets []string, rows, formatted []map[string]any) {
 	kb := os.Getenv("RAGFLOW_CHART_KB_ID")
 	if kb == "" || !slices.Contains(datasets, kb) {
 		return
+	}
+	for i, table := range resolveTableSources(ctx, kb, rows) {
+		formatted[i]["source_table_id"] = common.FirstEngineString(table["id"])
+		formatted[i]["image_id"] = table["img_id"]
+		formatted[i]["positions"] = table["position_int"]
+	}
+}
+
+// Resolve by input index, without modifying the retrieved rows or registering
+// new evidence. Both model reads and display use the same strict checks.
+func resolveTableSources(ctx context.Context, kb string, rows []map[string]any) map[int]map[string]any {
+	if kb == "" || kb != os.Getenv("RAGFLOW_CHART_KB_ID") {
+		return nil
 	}
 	notes := make(map[tableLocation][]int)
 	var docs []string
@@ -104,19 +116,19 @@ func attachTablePreviews(ctx context.Context, datasets []string, rows, formatted
 		}
 	}
 	if len(notes) == 0 || len(notes) > 32 {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	ds := []string{kb}
 	allowed, err := ListReadableDocumentIDs(ctx, ds, docs)
 	if err != nil || len(allowed) == 0 {
-		return
+		return nil
 	}
 	de := engine.Get()
 	store := storage.GetStorageFactory().GetStorage()
 	if de == nil || store == nil {
-		return
+		return nil
 	}
 	// The query returns a superset of (document, ordinal) pairs. Match the
 	// exact pair below and reject truncated or ambiguous results.
@@ -127,10 +139,10 @@ func attachTablePreviews(ctx context.Context, datasets []string, rows, formatted
 		SelectFields: agenticReferenceFields, Limit: limit,
 	})
 	if err != nil || res == nil || len(res.Chunks) >= limit || res.Total > int64(len(res.Chunks)) {
-		return
+		return nil
 	}
 	tables := uniqueTableSlots(kb, res.Chunks)
-	linked := 0
+	linked := make(map[int]map[string]any)
 	for slot, indexes := range notes {
 		table := tables[slot]
 		if table == nil || len(indexes) != 1 || !slices.Contains(allowed, slot.doc) {
@@ -144,12 +156,10 @@ func attachTablePreviews(ctx context.Context, datasets []string, rows, formatted
 		if !store.ObjExist(ctx, kb, id) {
 			continue
 		}
-		formatted[i]["source_table_id"] = id
-		formatted[i]["image_id"] = table["img_id"]
-		formatted[i]["positions"] = table["position_int"]
-		linked++
+		linked[i] = table
 	}
-	common.InfoCtx(ctx, "agentic table previews", zap.Int("notes", len(notes)), zap.Int("linked", linked))
+	common.InfoCtx(ctx, "agentic table sources", zap.Int("notes", len(notes)), zap.Int("linked", len(linked)))
+	return linked
 }
 
 func uniqueTableSlots(kb string, rows []map[string]any) map[tableLocation]map[string]any {
