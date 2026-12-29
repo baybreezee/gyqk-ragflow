@@ -157,16 +157,17 @@ func (b *Bm25Adapter) SearchBm25(ctx context.Context, req runtime.Bm25Request) (
 				continue
 			}
 			seen[id] = struct{}{}
-			merged = append(merged, runtime.RetrievalChunk{
+			chunk := runtime.RetrievalChunk{
 				ID:           id,
 				Content:      content,
 				DocumentID:   runtime.StringFromMap(raw, "doc_id"),
 				DocumentName: runtime.StringFromMap(raw, "docnm_kwd"),
 				DatasetID:    runtime.StringFromMap(raw, "kb_id"),
 				ChunkIndex:   runtime.IntFromMap(raw, "chunk_order_int"),
-				PageNum:      runtime.IntFromMap(raw, "page_num_int"),
 				Score:        floatFromMap(raw, "_score"),
-			})
+			}
+			chunk.SetPageNumbers(raw)
+			merged = append(merged, chunk)
 		}
 	}
 	return merged, nil

@@ -76,6 +76,10 @@ export const FormSchema = z
     vlm: z
       .object({
         llm_id: z.string().optional(),
+        timeout: z.number().int().min(1).max(600).nullish(),
+        effort: z
+          .enum(['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max'])
+          .optional(),
         system_prompt: z.string().optional(),
         // Optional caption-language override. Empty follows the knowledge base
         // language, which still drives tokenization.

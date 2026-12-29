@@ -161,8 +161,10 @@ func (s *ChatPipelineService) buildAgenticReference(ctx context.Context, dataset
 		zap.Int("resolved", len(resolved)),
 		zap.Bool("by_handle", byHandles),
 		zap.Int("final_bytes", len(marked)))
+	formatted := chunksFormat(ordered)
+	attachTablePreviews(ctx, datasetIDs, ordered, formatted)
 	return map[string]interface{}{
-		"chunks":   chunksFormat(ordered),
+		"chunks":   formatted,
 		"doc_aggs": agenticDocAggs(ordered),
 	}, marked
 }
@@ -182,7 +184,7 @@ func fetchChunksByIDs(ctx context.Context, datasetIDs, ids []string) []map[strin
 		IndexNames:   agentic_rag.IndexNamesFor(ctx, datasetIDs),
 		KbIDs:        datasetIDs,
 		Filter:       map[string]interface{}{"id": ids},
-		SelectFields: []string{"content_with_weight", "docnm_kwd", "doc_id", "kb_id", "img_id", "position_int"},
+		SelectFields: agenticReferenceFields,
 		Limit:        len(ids),
 	}
 	res, err := de.Search(ctx, req)

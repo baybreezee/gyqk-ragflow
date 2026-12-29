@@ -2645,6 +2645,16 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       imageOcrNoModels:
         '尚未添加 PaddleOCR 模型。可使用本地 DeepDoc OCR，或在模型设置中添加 PaddleOCR 模型。',
       imageTextSourceRequired: '图片需要文本来源，请保留 OCR 或视觉增强。',
+      visionEffort: '推理强度',
+      visionTimeout: '请求超时时间（秒）',
+      visionTimeoutDefault: '留空使用系统默认值',
+      visionTimeoutTip:
+        '单次图片增强请求的最长等待时间，可填 1–600 秒。高推理强度可能需要更长时间。超时后跳过该次增强，继续解析其他内容。',
+      visionTimeoutRange: '请输入 1–600 的整数。超出范围将恢复上一次有效值。',
+      visionEffortDefault: '默认',
+      visionEffortLowDefault: '默认（low）',
+      visionEffortTip:
+        '仅用于图片增强。较高档位可能增加解析耗时和费用。保存后在下次解析时生效。',
       visionEnhancementPromptTip:
         '自定义视觉模型的指令。留空则使用内置提示词。',
       enableVisionEnhancement: '启用视觉增强',

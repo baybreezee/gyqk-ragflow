@@ -69,7 +69,7 @@ func TestVisionEnhancement_ReportsPerFigureFractions(t *testing.T) {
 func TestVisionEnhancement_SettledFractionsCountFailedFigures(t *testing.T) {
 	// One valid image, one invalid image that fails payload validation before VLM call,
 	// and one where the VLM invoker returns error.
-	swapVisionGlobals(t, fakeResolver, func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+	swapVisionGlobals(t, fakeResolver, func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 		return nil, errors.New("invoker error")
 	}, fakePrompt)
 

@@ -152,7 +152,7 @@ func (l *ListChunksTool) Info(_ context.Context) (*schema.ToolInfo, error) {
 	}
 	return &schema.ToolInfo{
 		Name:        listChunksToolName,
-		Desc:        listChunksToolDescription,
+		Desc:        listChunksToolDescription + pdfPageGuide,
 		ParamsOneOf: schema.NewParamsOneOfByJSONSchema(s),
 	}, nil
 }

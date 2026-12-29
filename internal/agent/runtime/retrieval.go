@@ -25,6 +25,8 @@ import (
 	"fmt"
 	"sync"
 
+	"ragflow/internal/common"
+
 	"gorm.io/gorm"
 )
 
@@ -46,6 +48,9 @@ type RetrievalChunk struct {
 	ChunkIndex int
 	// PageNum is the chunk's page number within its document (ES `page_num_int`).
 	PageNum int
+	// PDFPages lists comma-separated file pages for cross-page citations. PageNum stays
+	// scalar for reading-order comparisons.
+	PDFPages string `json:"-"`
 	// MomID is the parent chunk id when this chunk is a child fragment; empty
 	// for top-level chunks. It is threaded through so the harness can run
 	// retrieval_by_children (child fragments are promoted to their parent chunk)
@@ -60,6 +65,27 @@ type RetrievalChunk struct {
 	// Carried so an image chunk reaches the harness evidence pool with its type
 	// intact and the answer reference card can still render it as an image.
 	DocType string
+}
+
+// SetPageNumbers accepts both the normalized NLP result and raw engine fields.
+func (c *RetrievalChunk) SetPageNumbers(raw map[string]any) {
+	c.PDFPages = ""
+	if !common.IsPDFName(c.DocumentName) {
+		c.PageNum = IntFromMap(raw, "page_num_int")
+		return
+	}
+	positions := raw["positions"]
+	if positions == nil {
+		positions = raw["position_int"]
+	}
+	pages := common.ExtractPDFPages(positions, raw["page_num_int"])
+	c.PageNum = 0
+	if len(pages) > 0 {
+		c.PageNum = pages[0]
+	}
+	if len(pages) > 1 {
+		c.PDFPages = common.JoinPDFPages(pages, ",")
+	}
 }
 
 // RetrievalRequest is the input to RetrievalService.Search.

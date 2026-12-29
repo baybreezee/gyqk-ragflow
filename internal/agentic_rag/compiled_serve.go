@@ -314,9 +314,9 @@ func tryFormatLocateCompiled(ctx context.Context, tool, query string, hits []sni
 		// Metadata row only: rank/score/handle, NO <match_snippet> — the raw
 		// text is deliberately withheld; the model reads the compiled block.
 		b.WriteString(fmt.Sprintf(
-			"<chunk rank=\"%d\" chunk_id=\"%s\" doc_id=\"%s\" page_num=\"%d\" chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\" score=\"%.3f\" chunk_runes=\"%d\"%s>\n",
+			"<chunk rank=\"%d\" chunk_id=\"%s\" doc_id=\"%s\"%s chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\" score=\"%.3f\" chunk_runes=\"%d\"%s>\n",
 			i+1,
-			xmlEscape(c.ID), xmlEscape(c.DocumentID), c.PageNum, c.ChunkIndex,
+			xmlEscape(c.ID), xmlEscape(c.DocumentID), pageAttributes(c), c.ChunkIndex,
 			xmlEscape(c.DatasetID), xmlEscape(c.DocumentName), c.Score,
 			utf8.RuneCountInString(c.Content), compAttr,
 		))
@@ -497,8 +497,8 @@ func tryFormatChunksCompiled(ctx context.Context, docID string, chunks []runtime
 	}
 	for _, c := range chunks {
 		b.WriteString(fmt.Sprintf(
-			"<chunk chunk_id=\"%s\" doc_id=\"%s\" page_num=\"%d\" chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\">\n",
-			xmlEscape(c.ID), xmlEscape(c.DocumentID), c.PageNum, c.ChunkIndex,
+			"<chunk chunk_id=\"%s\" doc_id=\"%s\"%s chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\">\n",
+			xmlEscape(c.ID), xmlEscape(c.DocumentID), pageAttributes(c), c.ChunkIndex,
 			xmlEscape(c.DatasetID), xmlEscape(c.DocumentName)))
 		if prods := byChunk[c.ID]; len(prods) > 0 {
 			for _, p := range prods {

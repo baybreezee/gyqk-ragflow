@@ -211,15 +211,16 @@ func (g *GrepAdapter) fetchScoped(
 				continue
 			}
 		}
-		out = append(out, runtime.RetrievalChunk{
+		chunk := runtime.RetrievalChunk{
 			ID:           runtime.FirstStringFromMap(raw, "id", "_id"),
 			Content:      content,
 			DocumentID:   runtime.StringFromMap(raw, "doc_id"),
 			DocumentName: runtime.StringFromMap(raw, "docnm_kwd"),
 			DatasetID:    runtime.StringFromMap(raw, "kb_id"),
 			ChunkIndex:   runtime.IntFromMap(raw, "chunk_order_int"),
-			PageNum:      runtime.IntFromMap(raw, "page_num_int"),
-		})
+		}
+		chunk.SetPageNumbers(raw)
+		out = append(out, chunk)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return readingOrderLess(out[i], out[j]) })
 	return out, nil
@@ -657,15 +658,16 @@ var (
 func translateGrepChunks(chunks []map[string]interface{}) []runtime.RetrievalChunk {
 	out := make([]runtime.RetrievalChunk, 0, len(chunks))
 	for _, raw := range chunks {
-		out = append(out, runtime.RetrievalChunk{
+		chunk := runtime.RetrievalChunk{
 			ID:           runtime.FirstStringFromMap(raw, "id", "_id"),
 			Content:      contentWithWeightFromRaw(raw),
 			DocumentID:   runtime.StringFromMap(raw, "doc_id"),
 			DocumentName: runtime.StringFromMap(raw, "docnm_kwd"),
 			DatasetID:    runtime.StringFromMap(raw, "kb_id"),
 			ChunkIndex:   runtime.IntFromMap(raw, "chunk_order_int"),
-			PageNum:      runtime.IntFromMap(raw, "page_num_int"),
-		})
+		}
+		chunk.SetPageNumbers(raw)
+		out = append(out, chunk)
 	}
 	return out
 }

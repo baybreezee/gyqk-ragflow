@@ -712,3 +712,13 @@ func TestResolveRankFeature_ReturnsDetachedCopy(t *testing.T) {
 		t.Fatalf("caller map gained a key through the result: %v", requested)
 	}
 }
+
+func TestTranslateChunkPDFPages(t *testing.T) {
+	got := translateChunk(map[string]any{
+		"docnm_kwd": "a.pdf",
+		"positions": []any{[]any{16.0, 0, 1, 2, 3}, []any{17.0, 0, 1, 2, 3}},
+	})
+	if got.PageNum != 16 || got.PDFPages != "16,17" {
+		t.Fatalf("page metadata lost: %+v", got)
+	}
+}

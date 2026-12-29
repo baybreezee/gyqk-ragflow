@@ -165,8 +165,8 @@ func (TokenChunkerParam) Defaults() TokenChunkerParam {
 	}
 }
 
-// DOCXImageContextSize is the run-derived Parser budget for Word table images.
-const DOCXImageContextSize = "_docx_image_context_size"
+// VisionImageContextSize is the run-derived Parser budget for PDF figures and Word cell images.
+const VisionImageContextSize = "_vision_image_context_size"
 
 // NumericFromAny normalises JSON-decoded ints to float64 so the
 // schema-defaults-vs-Param-Update convention doesn't depend on the

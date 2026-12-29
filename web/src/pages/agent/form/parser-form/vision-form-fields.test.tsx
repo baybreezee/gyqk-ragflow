@@ -5,6 +5,20 @@ import { FileType } from '@/constants/file';
 import { VisionEnhancementFormFields } from './vision-form-fields';
 
 jest.mock('@/hooks/use-llm-request', () => ({
+  useFetchAllAddedModels: () => ({
+    data: [
+      {
+        model_id: 'model-A',
+        name: 'gpt-6.2-sol',
+        provider_name: 'OpenAI-API-Compatible',
+      },
+      {
+        model_id: 'model-B',
+        name: 'other',
+        provider_name: 'OpenAI-API-Compatible',
+      },
+    ],
+  }),
   useFetchDefaultModelDictionary: () => ({ img2txt_id: 'model-A' }),
 }));
 
@@ -65,13 +79,17 @@ jest.mock('@/components/model-tree-select', () => ({
 jest.mock('@/components/originui/select-with-search', () => ({
   SelectWithSearch: ({ value, onChange, options, placeholder }: any) => (
     <select
-      aria-label="Description language"
+      aria-label={placeholder ? 'Description language' : 'Reasoning effort'}
       value={value ?? ''}
       onChange={(event) => onChange?.(event.target.value)}
     >
       <option value="">{placeholder}</option>
       {options.map((option: any) => (
-        <option key={option.value} value={option.value}>
+        <option
+          disabled={option.disabled}
+          key={option.value}
+          value={option.value}
+        >
           {option.label}
         </option>
       ))}
@@ -94,6 +112,51 @@ function ParserVisionForm({ model = '' }: { model?: string }) {
 }
 
 describe('global vision model selection', () => {
+  it('keeps timeout independent of the model and lets users restore the default', () => {
+    render(<ParserVisionForm model="model-A" />);
+    const toggle = screen.getByRole('switch');
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    fireEvent.click(toggle);
+    const timeout = screen.getByRole('spinbutton');
+    expect(timeout).toHaveValue(null);
+    fireEvent.change(timeout, { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Reasoning effort'), {
+      target: { value: 'high' },
+    });
+    fireEvent.change(screen.getByLabelText('Vision model'), {
+      target: { value: 'model-B' },
+    });
+    expect(timeout).toHaveValue(120);
+    for (const value of ['601', '0', '1.5']) {
+      fireEvent.change(timeout, { target: { value } });
+      expect(timeout).toHaveAttribute('aria-invalid', 'true');
+      fireEvent.blur(timeout);
+      expect(timeout).toHaveValue(120);
+    }
+    fireEvent.change(timeout, { target: { value: '' } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByRole('spinbutton')).toHaveValue(null);
+  });
+
+  it('keeps effort when toggling and resets it when the model changes', () => {
+    render(<ParserVisionForm model="model-A" />);
+    const toggle = screen.getByRole('switch');
+    fireEvent.click(toggle);
+    const effort = screen.getByLabelText('Reasoning effort');
+    expect(effort).toHaveValue('default');
+    expect(screen.getByRole('option', { name: 'none' })).toBeDisabled();
+    fireEvent.change(effort, { target: { value: 'high' } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Reasoning effort')).toHaveValue('high');
+    const model = screen.getByLabelText('Vision model');
+    fireEvent.change(model, { target: { value: 'model-B' } });
+    expect(screen.queryByLabelText('Reasoning effort')).toBeNull();
+    fireEvent.change(model, { target: { value: 'model-A' } });
+    expect(screen.getByLabelText('Reasoning effort')).toHaveValue('default');
+  });
+
   it('offers the shared language and prompt only while enhancement is on', () => {
     render(<ParserVisionForm />);
     expect(

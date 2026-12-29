@@ -1,0 +1,63 @@
+/*
+ *  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ */
+
+import type { IReferenceChunk } from '@/interfaces/database/chat';
+import {
+  buildCitationDisplayMap,
+  resolveCitationChunk,
+} from '@/utils/citation-utils';
+
+export type ImageItem = {
+  chunk: IReferenceChunk;
+  numbers: number[];
+};
+
+export function referenceImages(
+  referenceChunks:
+    | IReferenceChunk[]
+    | Record<string, IReferenceChunk>
+    | undefined,
+  messageContent: string,
+) {
+  // A table and its VLM note may point to the same image. Keep both
+  // citation numbers on one thumbnail, without merging their text.
+  const images = new Map<string, ImageItem>();
+  for (const [key, position] of buildCitationDisplayMap(messageContent)) {
+    const chunk = resolveCitationChunk(referenceChunks, key);
+    if (!chunk?.image_id || !chunk.document_id) continue;
+    const number = (typeof key === 'number' ? key : position) + 1;
+    const id = JSON.stringify([chunk.document_id, chunk.image_id]);
+    const item = images.get(id);
+    if (item) {
+      item.numbers.push(number);
+    } else {
+      images.set(id, { chunk, numbers: [number] });
+    }
+  }
+  return [...images.values()].sort((a, b) => a.numbers[0] - b.numbers[0]);
+}
+
+export function pdfPage(chunk: IReferenceChunk) {
+  const page = chunk.positions?.[0]?.[0];
+  if (
+    /\.pdf$/i.test(chunk.document_name) &&
+    Number.isInteger(page) &&
+    page > 0 &&
+    Array.isArray(chunk.positions) &&
+    chunk.positions.every((row) => row?.[0] === page)
+  )
+    return page;
+}

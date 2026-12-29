@@ -115,7 +115,7 @@ func (k *SearchBm25ChunksTool) Info(_ context.Context) (*schema.ToolInfo, error)
 	}
 	return &schema.ToolInfo{
 		Name:        searchBm25ChunksToolName,
-		Desc:        searchBm25ChunksToolDescription,
+		Desc:        searchBm25ChunksToolDescription + pdfPageGuide,
 		ParamsOneOf: schema.NewParamsOneOfByJSONSchema(s),
 	}, nil
 }

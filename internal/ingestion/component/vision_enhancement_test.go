@@ -94,6 +94,7 @@ func (c *visionEnhanceCaptureInvoker) invoke(
 	modelName string,
 	messages []modelModule.Message,
 	apiConfig *modelModule.APIConfig,
+	_ string,
 ) (*modelModule.ChatResponse, error) {
 	c.mu.Lock()
 	c.captured = append(c.captured, messages...)
@@ -115,7 +116,7 @@ func (c *visionEnhanceCaptureInvoker) invoke(
 func swapVisionGlobals(
 	t *testing.T,
 	resolver func(context.Context, *gorm.DB, string, entity.ModelType) (modelModule.ModelDriver, string, string, *modelModule.APIConfig, int, error),
-	invoker func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig) (*modelModule.ChatResponse, error),
+	invoker func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig, string) (*modelModule.ChatResponse, error),
 	prompt func(string) (string, error),
 ) {
 	t.Helper()
@@ -342,7 +343,7 @@ func TestVisionEnhancementPreparesPDFSourceBeforeImageAdmission(t *testing.T) {
 }
 
 func TestVisionEnhancement_ReportsVLMInvocationFailure(t *testing.T) {
-	swapVisionGlobals(t, fakeResolver, func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+	swapVisionGlobals(t, fakeResolver, func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig, string) (*modelModule.ChatResponse, error) {
 		return nil, errors.New("VLM unavailable")
 	}, fakePrompt)
 
@@ -736,7 +737,7 @@ func TestVisionEnhancement_DispatchedErrSkipped(t *testing.T) {
 // propagates through visionChatInvoker and the enhancement is skipped without panic.
 func TestVisionEnhancement_ContextCancellation(t *testing.T) {
 	swapVisionGlobals(t, fakeResolver,
-		func(ctx context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(ctx context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			return nil, ctx.Err()
 		},
 		fakePrompt,
@@ -775,7 +776,7 @@ func TestVisionEnhancement_ContextCancellation(t *testing.T) {
 func TestVisionEnhancement_NonStringImageFieldFiltered(t *testing.T) {
 	invokerCalled := false
 	swapVisionGlobals(t, fakeResolver,
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			invokerCalled = true
 			ans := "description"
 			return &modelModule.ChatResponse{Answer: &ans}, nil
@@ -815,7 +816,7 @@ func TestVisionEnhancement_NonStringImageFieldFiltered(t *testing.T) {
 func TestVisionEnhancement_MoreThanConcurrencyItems(t *testing.T) {
 	n := visionEnhancementConcurrency + 5
 	swapVisionGlobals(t, fakeResolver,
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			ans := "desc"
 			return &modelModule.ChatResponse{Answer: &ans}, nil
 		},
@@ -862,7 +863,7 @@ func TestVisionEnhancement_MoreThanConcurrencyItems(t *testing.T) {
 func TestVisionEnhancement_PlainTextResponseNotTruncated(t *testing.T) {
 	plain := "A pipeline diagram showing three stages."
 	swapVisionGlobals(t, fakeResolver,
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			return &modelModule.ChatResponse{Answer: &plain}, nil
 		},
 		fakePrompt,
@@ -897,7 +898,7 @@ func TestVisionEnhancement_PlainTextResponseNotTruncated(t *testing.T) {
 func TestVisionEnhancement_PromptBuilderErrorSkipped(t *testing.T) {
 	swapVisionGlobals(t,
 		fakeResolver,
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			t.Error("invoker should not be called when prompt builder fails")
 			return nil, nil
 		},
@@ -937,7 +938,7 @@ func TestVisionEnhancement_ModelResolveFailureSkipped(t *testing.T) {
 		func(_ context.Context, _ *gorm.DB, _ string, _ entity.ModelType) (modelModule.ModelDriver, string, string, *modelModule.APIConfig, int, error) {
 			return nil, "", "", nil, 0, errors.New("no model")
 		},
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			t.Error("invoker should not be called when model resolve fails")
 			return nil, nil
 		},
@@ -973,7 +974,7 @@ func TestVisionEnhancement_ModelResolveFailureSkipped(t *testing.T) {
 func TestVisionEnhancement_CancellationStopsSchedulingWithManyItems(t *testing.T) {
 	n := visionEnhancementConcurrency + 5
 	swapVisionGlobals(t, fakeResolver,
-		func(ctx context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(ctx context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			// Simulate work that respects ctx.
 			select {
 			case <-ctx.Done():
@@ -1251,7 +1252,7 @@ func TestVisionEnhancement_InvalidImageDataSkipped(t *testing.T) {
 	invokerCalled := false
 	swapVisionGlobals(t,
 		fakeResolver,
-		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig) (*modelModule.ChatResponse, error) {
+		func(_ context.Context, _ modelModule.ModelDriver, _ string, _ []modelModule.Message, _ *modelModule.APIConfig, _ string) (*modelModule.ChatResponse, error) {
 			invokerCalled = true
 			return nil, nil
 		},
@@ -1310,25 +1311,32 @@ func (d *deadlineCaptureDriver) ChatWithMessages(
 	return &modelModule.ChatResponse{Answer: &ans}, nil
 }
 
-// The budget has to travel from VISION_CHAT_TIMEOUT to the request deadline.
-// Each case compares the captured deadline with the configured value, so an
-// invoker that ignored the setting and kept 30s would fail for both overrides.
-func TestDefaultVisionChatInvoker_AppliesConfiguredDeadline(t *testing.T) {
+func TestVisionChatTimeoutAppliesConfiguredDeadline(t *testing.T) {
 	cases := []struct {
 		name string
 		env  string
+		vlm  map[string]any
 		want time.Duration
 	}{
-		{"default budget", "", defaultVisionChatTimeout},
-		{"one second", "1", time.Second},
-		{"two minutes", "120", 120 * time.Second},
+		{"default budget", "", map[string]any{}, defaultVisionChatTimeout},
+		{"environment", "120", map[string]any{}, 120 * time.Second},
+		{"cleared", "60", map[string]any{"timeout": nil}, time.Minute},
+		{"parser overrides environment", "60", map[string]any{"timeout": float64(120)}, 120 * time.Second},
+		{"lower limit", "", map[string]any{"timeout": 1}, time.Second},
+		{"upper limit", "", map[string]any{"timeout": 600}, 600 * time.Second},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(common.EnvVisionChatTimeout, tc.env)
 			drv := &deadlineCaptureDriver{}
-			if _, err := defaultVisionChatInvoker(context.Background(), drv, "m", nil, nil); err != nil {
-				t.Fatalf("defaultVisionChatInvoker: %v", err)
+			component, err := NewParserComponent(map[string]any{"vlm": tc.vlm})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var seed visionModelSeed
+			seed.store(drv, "m", "", nil, false)
+			if _, err := visionChatWithFailover(context.Background(), nil, "tenant", component.(*ParserComponent).vision, nil, defaultVisionChatInvoker, &seed); err != nil {
+				t.Fatal(err)
 			}
 			if !drv.hasDeadline {
 				t.Fatal("vision chat context must have a deadline")
@@ -1343,6 +1351,24 @@ func TestDefaultVisionChatInvoker_AppliesConfiguredDeadline(t *testing.T) {
 				t.Fatal("vision chat must disable thinking by default")
 			}
 		})
+	}
+}
+
+func TestVisionChatTimeoutDetails(t *testing.T) {
+	for _, effort := range []string{"high", ""} {
+		var seed visionModelSeed
+		seed.store(&modelModule.OpenAIAPICompatibleModel{}, "gpt-6.2-sol", "", nil, false)
+		invoke := func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig, string) (*modelModule.ChatResponse, error) {
+			return nil, fmt.Errorf("send request: %w", context.DeadlineExceeded)
+		}
+		_, err := visionChatWithFailover(t.Context(), nil, "tenant", visionSettings{effort: effort, timeoutSeconds: 120}, nil, invoke, &seed)
+		want := effort
+		if want == "" {
+			want = "low"
+		}
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "model=gpt-6.2-sol, effort="+want+", timeout=120s") {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 }
 
@@ -1392,7 +1418,7 @@ func TestDOCXVisionUsesCellContextWithinWindow(t *testing.T) {
 	for _, size := range []int{0, 1, 64} {
 		invoker := &visionEnhanceCaptureInvoker{}
 		swapVisionGlobals(t, fakeResolver, invoker.invoke, fakePrompt)
-		c, err := NewParserComponent(map[string]any{"_docx_image_context_size": size})
+		c, err := NewParserComponent(map[string]any{"_vision_image_context_size": size})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1405,5 +1431,77 @@ func TestDOCXVisionUsesCellContextWithinWindow(t *testing.T) {
 		if strings.Contains(prompt, "Sample") != (size > 0) || strings.Contains(prompt, "Sample B") != (size == 64) {
 			t.Errorf("size %d prompt %q", size, prompt)
 		}
+	}
+}
+
+func TestPDFVisionContextRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		size   int
+		custom string
+	}{
+		{"disabled", 0, ""}, {"enabled", 200, ""}, {"custom", 50, "Read this chart."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invoker := &visionEnhanceCaptureInvoker{}
+			swapVisionGlobals(t, fakeResolver, invoker.invoke, buildFigureVisionPrompt)
+			c, err := NewParserComponent(map[string]any{schema.VisionImageContextSize: tc.size})
+			if err != nil {
+				t.Fatal(err)
+			}
+			vision := c.(*ParserComponent).vision
+			vision.systemPrompt = tc.custom
+			box := func(top float64) [][]float64 { return [][]float64{{16, 0, 40, top, top + 5}} }
+			items := parser.MapsToItems([]map[string]any{
+				{"doc_type_kwd": "text", "text": "September peak", "_pdf_positions": box(90)},
+				{"doc_type_kwd": "image", "text": "Figure 4", "image": visionTestPNGBase64(t), "_pdf_positions": box(40)},
+				{"doc_type_kwd": "text", "text": "New issues", "_pdf_positions": box(10)},
+			})
+			result, _, err := maybeDispatchVisionEnhancement(t.Context(), dao.DB, utility.FileTypePDF, parser.ParseResult{JSON: items}, map[string]any{"tenant_id": "t1"}, vision, progress.Window{})
+			if err != nil || len(invoker.captured) != 1 || len(invoker.images) != 1 {
+				t.Fatalf("calls=%d images=%d err=%v", len(invoker.captured), len(invoker.images), err)
+			}
+			prompt := invoker.captured[0].Content.([]any)[0].(map[string]any)["text"].(string)
+			if tc.size == 0 {
+				original, err := buildFigureVisionPrompt("English")
+				if err != nil || prompt != original || !strings.Contains(prompt, "strictly based on what is visible") {
+					t.Fatalf("zero window changed prompt: %s", prompt)
+				}
+			} else {
+				for _, want := range []string{tc.custom, `Before the figure: "New issues"`, `After the figure: "September peak"`, "Flag conflicts"} {
+					if !strings.Contains(prompt, want) {
+						t.Errorf("missing %q: %s", want, prompt)
+					}
+				}
+				if strings.Contains(prompt, "Include only content") || strings.Contains(prompt, "{{") {
+					t.Fatalf("conflicting or unresolved rule: %s", prompt)
+				}
+			}
+			if got := result.JSON[1].ToMap()["text"]; got != "Figure 4\na diagram of a pipeline" {
+				t.Fatalf("context leaked into parser output: %v", got)
+			}
+		})
+	}
+}
+
+func TestPDFVisionContextBoundaries(t *testing.T) {
+	items := parser.MapsToItems([]map[string]any{
+		{"doc_type_kwd": "text", "text": "far near"},
+		{"doc_type_kwd": "table", "text": "not prose"},
+		{"doc_type_kwd": "image", "text": "figure 1"},
+		{"doc_type_kwd": "image", "text": "figure 2"},
+		{"doc_type_kwd": "text", "text": "next distant"},
+	})
+	got := pdfFigureContexts(items, 1)
+	for _, i := range []int{2, 3} {
+		if got[i].before != "near" || got[i].after != "next" {
+			t.Errorf("window for image %d = %+v", i, got[i])
+		}
+	}
+	if len(got) != 2 || len(pdfFigureContexts(items[1:4], 200)) != 0 {
+		t.Fatal("non-text media supplied as context")
+	}
+	if len(pdfFigureContexts(items, 0)) != 0 {
+		t.Fatal("zero window included text")
 	}
 }

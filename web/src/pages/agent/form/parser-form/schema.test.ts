@@ -3,6 +3,31 @@ import { ParserFields } from '../../constant/pipeline';
 import { FormSchema } from './schema';
 
 describe('parser FormSchema', () => {
+  it.each([undefined, null, 1, 120, 600])(
+    'preserves vision effort and timeout %s on save and reload',
+    (timeout) => {
+      const values = {
+        setups: [{ fileFormat: FileType.PDF }],
+        enable_vision_enhancement: true,
+        vlm: { llm_id: 'model-A', effort: 'high', timeout },
+      };
+      const saved = JSON.stringify(FormSchema.parse(values));
+      expect(FormSchema.parse(JSON.parse(saved)).vlm).toEqual(values.vlm);
+    },
+  );
+
+  it.each([0, -1, 601, 1.5, '120'])(
+    'rejects invalid vision timeout %s',
+    (timeout) => {
+      expect(
+        FormSchema.safeParse({
+          setups: [{ fileFormat: FileType.PDF }],
+          vlm: { timeout },
+        }).success,
+      ).toBe(false);
+    },
+  );
+
   it.each([undefined, true, false])(
     'retains MinerU extraction switches set to %s',
     (enabled) => {

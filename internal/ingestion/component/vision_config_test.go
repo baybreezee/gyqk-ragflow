@@ -14,6 +14,36 @@ import (
 	"ragflow/internal/parser/parser"
 )
 
+func TestVisionEffort(t *testing.T) {
+	driver := &modelModule.OpenAIAPICompatibleModel{}
+	for _, tc := range []struct{ model, setting, want string }{
+		{"gpt-6.2-sol", "", "low"},
+		{"gpt-6.2-sol", "default", "low"},
+		{"gpt-6.2-sol", "none", "low"},
+		{"gpt-6.2-sol", "high", "high"},
+		{"gpt-6-sol", "none", "none"},
+		{"gpt-6-sol", "default", ""},
+		{"another-model", "high", ""},
+	} {
+		vlm := map[string]any{"llm_id": "model-id"}
+		if tc.setting != "" {
+			vlm["effort"] = tc.setting
+		}
+		component, err := NewParserComponent(map[string]any{"vlm": vlm})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := visionChatConfig(driver, tc.model, component.(*ParserComponent).vision.effort)
+		var got string
+		if cfg.Effort != nil {
+			got = *cfg.Effort
+		}
+		if got != tc.want || *cfg.Thinking != (tc.want != "" && tc.want != "none") {
+			t.Fatalf("%s setting %q: got %q thinking=%v, want %q", tc.model, tc.setting, got, *cfg.Thinking, tc.want)
+		}
+	}
+}
+
 func TestParserGlobalVisionModel(t *testing.T) {
 	originalAnalyzer := deepdoctype.NativeDocAnalyzerFactory
 	deepdoctype.NativeDocAnalyzerFactory = func() (deepdoctype.DocAnalyzer, bool) { return &pictureOCRAnalyzer{}, true }
@@ -90,6 +120,13 @@ func TestParserGlobalVisionConfigValidation(t *testing.T) {
 	}{
 		{"model-B", "vlm must be an object"},
 		{map[string]any{"llm_id": 42}, "vlm.llm_id must be a string"},
+		{map[string]any{"effort": 42}, "vlm.effort must be a string"},
+		{map[string]any{"effort": "extreme"}, "invalid vlm.effort"},
+		{map[string]any{"timeout": "120"}, "vlm.timeout"},
+		{map[string]any{"timeout": 0}, "vlm.timeout"},
+		{map[string]any{"timeout": -1}, "vlm.timeout"},
+		{map[string]any{"timeout": 2.5}, "vlm.timeout"},
+		{map[string]any{"timeout": 601}, "vlm.timeout"},
 		{map[string]any{"lang": 42}, "vlm.lang must be a string"},
 	} {
 		_, err := NewParserComponent(map[string]any{"vlm": tc.value})

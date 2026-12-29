@@ -415,6 +415,9 @@ func (s *RetrievalService) Retrieval(ctx context.Context, req *RetrievalRequest)
 		} else {
 			resultChunk["image_id"] = ""
 		}
+		if v, ok := chunk["page_num_int"]; ok {
+			resultChunk["page_num_int"] = v
+		}
 		if v, ok := chunk["position_int"]; ok && v != nil {
 			resultChunk["positions"] = v
 		} else {
@@ -1335,6 +1338,9 @@ func RetrievalByChildren(chunks []map[string]interface{}, tenantIDs []string, do
 			"term_similarity":     avgTermSim,
 			"positions":           parentMap["position_int"],
 			"doc_type_kwd":        docTypeKwd,
+		}
+		if v, ok := parentMap["page_num_int"]; ok {
+			aggregated["page_num_int"] = v
 		}
 		childMaps := make([]map[string]interface{}, 0, len(childList))
 		for _, child := range childList {

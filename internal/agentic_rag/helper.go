@@ -170,12 +170,26 @@ var grepChunksSelectFields = []string{
 	"docnm_kwd",
 	"kb_id",
 	"page_num_int",
+	"position_int",
 	"chunk_order_int",
 }
 
 // grepChunksSortFields is the reading-order sort used by grep_chunks and
 // list_chunks: by document, then page, then chunk within a page.
 var grepChunksSortFields = []string{"doc_id", "page_num_int", "chunk_order_int"}
+
+const pdfPageGuide = "\nFor PDFs, page_num is the first 1-based file page and page_nums lists all pages of a multi-page passage. Missing page metadata means unknown. Printed page labels may differ."
+
+func pageAttributes(c runtime.RetrievalChunk) string {
+	if c.PageNum <= 0 && common.IsPDFName(c.DocumentName) {
+		return ""
+	}
+	attr := fmt.Sprintf(` page_num="%d"`, c.PageNum)
+	if c.PDFPages != "" {
+		attr += ` page_nums="` + xmlEscape(c.PDFPages) + `"`
+	}
+	return attr
+}
 
 // readingOrderLess orders chunks by document, then page, then chunk index —
 // matching the doc_id / page_num_int / chunk_order_int sort the engine applies.
@@ -598,9 +612,9 @@ func formatLocateResultsXML(ctx context.Context, tool, query string, hits []snip
 			repeatAttr = ` repeat="true"`
 		}
 		b.WriteString(fmt.Sprintf(
-			"<chunk rank=\"%d\" chunk_id=\"%s\" doc_id=\"%s\" page_num=\"%d\" chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\" score=\"%.3f\" chunk_runes=\"%d\"%s%s%s%s%s>\n",
+			"<chunk rank=\"%d\" chunk_id=\"%s\" doc_id=\"%s\"%s chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\" score=\"%.3f\" chunk_runes=\"%d\"%s%s%s%s%s>\n",
 			i+1,
-			xmlEscape(c.ID), xmlEscape(c.DocumentID), c.PageNum, c.ChunkIndex,
+			xmlEscape(c.ID), xmlEscape(c.DocumentID), pageAttributes(c), c.ChunkIndex,
 			xmlEscape(c.DatasetID), xmlEscape(c.DocumentName), c.Score,
 			utf8.RuneCountInString(c.Content), refAttr, truncatedAttr, matchAttr, sourceAttr, repeatAttr,
 		))
@@ -742,8 +756,8 @@ func renderChunksXML(ctx context.Context, docID string, chunks []runtime.Retriev
 		// actually reached the model (post-filter) and the handle it took.
 		logServedDeepRead(ctx, docID, c, refAttr)
 		b.WriteString(fmt.Sprintf(
-			"<chunk chunk_id=\"%s\" doc_id=\"%s\" page_num=\"%d\" chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\"%s%s>\n",
-			xmlEscape(c.ID), xmlEscape(c.DocumentID), c.PageNum, c.ChunkIndex,
+			"<chunk chunk_id=\"%s\" doc_id=\"%s\"%s chunk_index=\"%d\" dataset_id=\"%s\" doc_name=\"%s\"%s%s>\n",
+			xmlEscape(c.ID), xmlEscape(c.DocumentID), pageAttributes(c), c.ChunkIndex,
 			xmlEscape(c.DatasetID), xmlEscape(c.DocumentName), refAttr, repeatAttr))
 		if c.Content != "" && !repeat {
 			b.WriteString(fmt.Sprintf("<content>%s</content>\n", xmlEscape(c.Content)))

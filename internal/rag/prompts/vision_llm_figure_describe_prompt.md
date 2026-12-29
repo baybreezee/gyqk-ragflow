@@ -4,7 +4,7 @@ You are an expert visual data analyst.
 
 ## GOAL
 
-Analyze the image and produce a textual representation strictly based on what is visible in the image.
+Analyze the image and produce a textual representation {{ evidence_scope }}
 
 ## OUTPUT LANGUAGE
 
@@ -29,7 +29,7 @@ The mere presence of numbers, icons, UI elements, or labels does NOT qualify unl
 
 1. Inspect the image and determine which output mode applies based on the decision rule.
 2. Follow the output rules strictly.
-3. Include only content that is explicitly visible in the image.
+3. {{ evidence_rule }}
 4. Do not infer intent, functionality, process logic, or meaning beyond what is visually or textually shown.
 
 ## OUTPUT RULES (STRICT)

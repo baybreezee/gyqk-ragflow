@@ -1,6 +1,9 @@
 package parser
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"sort"
+)
 
 // This file owns PDF position decoding. The parser boundary, the vision
 // cropper and the chunker all read PDF positions through these helpers, so
@@ -17,6 +20,47 @@ import "encoding/json"
 //     by five.
 //
 // A row is [page, left, right, top, bottom]. The page is 1-based.
+
+// PDFReadingOrder returns original indices ordered by page, top, then left.
+// A nil first box marks an unpositioned or explicitly ordered item, which
+// stays in place and separates the runs on either side.
+func PDFReadingOrder(boxes [][]float64) []int {
+	order := make([]int, len(boxes))
+	start := 0
+	for i := 0; i <= len(boxes); i++ {
+		if i < len(boxes) {
+			order[i] = i
+			if len(boxes[i]) >= 5 {
+				continue
+			}
+		}
+		run := order[start:i]
+		sort.SliceStable(run, func(a, b int) bool {
+			x, y := boxes[run[a]], boxes[run[b]]
+			if x[0] != y[0] {
+				return x[0] < y[0]
+			}
+			if x[3] != y[3] {
+				return x[3] < y[3]
+			}
+			return x[1] < y[1]
+		})
+		start = i + 1
+	}
+	return order
+}
+
+// PDFReadingBox returns the first normalized layout box for reading order.
+func PDFReadingBox(item map[string]any) []float64 {
+	if keep, _ := item["_preserve_order"].(bool); keep {
+		return nil
+	}
+	if rows, ok := ExtractPDFPositions(item); ok {
+		row, _ := positionRowFloats(rows[0])
+		return row
+	}
+	return nil
+}
 
 // PDFPositionRows decodes the position rows carried by raw. Rows that are not
 // a 5-tuple are skipped; a flat tuple counts as one row.

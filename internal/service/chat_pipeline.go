@@ -42,6 +42,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1278,6 +1279,9 @@ func (s *ChatPipelineService) AsyncChat(
 			zap.Int("used_token_count", usedTokenCount),
 			zap.Int("msg_count", len(llmMessages)))
 
+		// Keep the text before attachment conversion so a chart can be appended
+		// after existing user files without decoding provider-specific parts.
+		plainLast := llmMessages[len(llmMessages)-1]
 		// Multimodal conversion. imageFiles only survives the vision gate
 		// above, so only vision-capable (vlm) models reach this
 		// with images.
@@ -1322,6 +1326,12 @@ func (s *ChatPipelineService) AsyncChat(
 		citationTokens := 0
 		if prompt4citation != "" {
 			citationTokens = graph.NumTokensFromString(prompt4citation)
+		}
+		withChart, chartAttached := withKBChart(ctx, question, modelType, factoryName, kbIDStrings(kbs),
+			kbinfos, knowledges, prompt, plainLast, imageFiles, modelMaxTokens-usedTokenCount-citationTokens-reserve)
+		if chartAttached {
+			usedTokenCount += withChart.tokenDelta
+			prompt = withChart.prompt
 		}
 		if adjusted, ok, err := clampChatConfigMaxTokens(chatCfg, modelMaxTokens, usedTokenCount+citationTokens); err != nil {
 			sendResult(AsyncChatResult{
@@ -1386,6 +1396,11 @@ func (s *ChatPipelineService) AsyncChat(
 			}
 		}
 
+		// Only the model receives the KB image, not the stored history or trace.
+		if chartAttached {
+			chatMessages = slices.Clone(chatMessages)
+			chatMessages[len(chatMessages)-1] = modelMessageFromMap(withChart.message)
+		}
 		// Stream path: per-delta callbacks, accumulate answer.
 		// Non-stream path: one-shot synchronous answer.
 		if stream {
@@ -3044,7 +3059,11 @@ func (s *ChatPipelineService) kbPrompt(kbinfos map[string]interface{}, maxTokens
 		// from a block opens exactly that passage. 0-based: the first block is "ID: 0".
 		// (The compose renders a ranked subset instead, hence its own CiteChunkIDs order.)
 		cnt := fmt.Sprintf("\nID: %d", i)
-		cnt += drawNode("Title", getMapString(ck, "docnm_kwd", "document_name"))
+		title := getMapString(ck, "docnm_kwd", "document_name")
+		cnt += drawNode("Title", title)
+		if common.IsPDFName(title) {
+			cnt += pdfPageNode(common.ExtractPDFPages(ck["positions"], ck["page_num_int"]))
+		}
 		cnt += drawNode("URL", getMapString(ck, "url"))
 		if meta, ok := ck["document_metadata"].(map[string]interface{}); ok {
 			keys := make([]string, 0, len(meta))
@@ -3070,6 +3089,16 @@ func (s *ChatPipelineService) kbPrompt(kbinfos map[string]interface{}, maxTokens
 	}
 
 	return result
+}
+
+func pdfPageNode(pages []int) string {
+	switch len(pages) {
+	case 0:
+		return ""
+	case 1:
+		return drawNode("PDF page", strconv.Itoa(pages[0]))
+	}
+	return drawNode("PDF pages", common.JoinPDFPages(pages, ", "))
 }
 
 // formatPrompt substitutes {key} placeholders in a prompt string.

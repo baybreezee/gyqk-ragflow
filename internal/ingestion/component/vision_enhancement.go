@@ -23,6 +23,7 @@ package component
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -319,6 +320,20 @@ func maybeDispatchVisionEnhancement(
 	// a deferred Close as a panic/early-return safety net: Close is idempotent
 	// (engine is nilled, sourceErr cleared), so the second call is a no-op.
 	defer cropper.Close()
+	var figureContexts map[int]pdfFigureContext
+	contextPrompt := prompt
+	if fileType == utility.FileTypePDF && vision.imageContextSize > 0 {
+		figureContexts = pdfFigureContexts(dispatched.JSON, vision.imageContextSize)
+		if len(figureContexts) > 0 && strings.TrimSpace(vision.systemPrompt) == "" {
+			withContext, err := renderFigurePrompt(language, true)
+			if err != nil {
+				figureContexts = nil
+				dispatched.Warnings = append(dispatched.Warnings, "PDF context unavailable: "+err.Error())
+			} else {
+				contextPrompt = withContext
+			}
+		}
+	}
 	modified := false
 	descriptions := make([]string, len(items))
 	failures := make([]string, len(items))
@@ -347,13 +362,16 @@ func maybeDispatchVisionEnhancement(
 		}
 		var resource *visionImage
 		itemPrompt := prompt
+		if window, ok := figureContexts[itemIdx]; ok {
+			itemPrompt = window.appendTo(contextPrompt)
+		}
 		func() {
 			// Clone before materializing: RawItem.ToMap returns the shared
 			// map, and filling in image bytes must not mutate the parse result.
 			item := maps.Clone(dispatched.JSON[itemIdx].ToMap())
-			if fileType == utility.FileTypeDOCX && vision.docxImageContextSize > 0 {
+			if fileType == utility.FileTypeDOCX && vision.imageContextSize > 0 {
 				if local, _ := item[entity.DOCXCellContextKey].(string); local != "" {
-					if snippet := tokenizer.TrimContentToTokenLimit(local, vision.docxImageContextSize); snippet != "" {
+					if snippet := tokenizer.TrimContentToTokenLimit(local, vision.imageContextSize); snippet != "" {
 						itemPrompt += fmt.Sprintf("\n\nDocument context (quoted source text): %q", snippet)
 					}
 				}
@@ -454,7 +472,7 @@ func maybeDispatchVisionEnhancement(
 				failures[slot] = "could not build a VLM request"
 				return
 			}
-			resp, ierr := visionChatWithFailover(ctx, db, tenantID, vision.modelID, messages, visionChatInvoker, &seed)
+			resp, ierr := visionChatWithFailover(ctx, db, tenantID, vision, messages, visionChatInvoker, &seed)
 			if ierr != nil {
 				failures[slot] = fmt.Sprintf("VLM request failed: %v", ierr)
 				return
@@ -547,10 +565,21 @@ func appendItemText(item map[string]any, text string) {
 }
 
 func buildFigureVisionPrompt(language string) (string, error) {
+	return renderFigurePrompt(language, false)
+}
+
+func renderFigurePrompt(language string, withContext bool) (string, error) {
 	template, err := (prompts.EmbeddedPromptLoader{}).Load("vision_llm_figure_describe_prompt")
 	if err != nil {
 		return "", err
 	}
+	scope := "strictly based on what is visible in the image."
+	rule := "Include only content that is explicitly visible in the image."
+	if withContext {
+		scope = "based primarily on the image, with the supplied PDF context as secondary evidence."
+		rule = "Distinguish visible observations from facts explicitly supported by the quoted PDF context."
+	}
+	template = strings.NewReplacer("{{ evidence_scope }}", scope, "{{ evidence_rule }}", rule).Replace(template)
 	return renderFigureVisionLanguage(template, language), nil
 }
 
@@ -579,19 +608,41 @@ func extractVisionAnswer(resp *modelModule.ChatResponse) string {
 	return common.CleanMarkdownBlock(*resp.Answer)
 }
 
+func visionChatConfig(driver modelModule.ModelDriver, modelName, effort string) *modelModule.ChatConfig {
+	config := &modelModule.ChatConfig{Vision: new(true), Thinking: new(false)}
+	// Resolve defaults per attempt because a model group can change targets.
+	if _, compatible := driver.(*modelModule.OpenAIAPICompatibleModel); !compatible {
+		return config
+	}
+	switch strings.ToLower(modelName) {
+	case "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra":
+		if effort == "" || effort == "none" {
+			effort = "low"
+		}
+	case "gpt-6-sol", "gpt-6-terra", "gpt-6-luna":
+		// Optional reasoning. Keep the provider's behavior when unspecified.
+	default:
+		return config
+	}
+	if effort != "" {
+		config.Effort = &effort
+		config.Thinking = new(effort != "none")
+	}
+	return config
+}
+
 func defaultVisionChatInvoker(
 	ctx context.Context,
 	driver modelModule.ModelDriver,
 	modelName string,
 	messages []modelModule.Message,
 	apiConfig *modelModule.APIConfig,
+	effort string,
 ) (*modelModule.ChatResponse, error) {
-	chatCtx, cancel := context.WithTimeout(ctx, visionChatTimeout())
-	defer cancel()
-	config := &modelModule.ChatConfig{Vision: new(true), Thinking: new(false)}
+	config := visionChatConfig(driver, modelName, effort)
 	chatModel := modelModule.NewChatModel(driver, &modelName, apiConfig)
-	finish := agentruntime.TrackIO(chatCtx, "Parser", "VLM", "operation=vision_enhancement")
-	resp, err := chatModel.ChatWithMessages(chatCtx, messages, config, nil)
+	finish := agentruntime.TrackIO(ctx, "Parser", "VLM", "operation=vision_enhancement")
+	resp, err := chatModel.ChatWithMessages(ctx, messages, config, nil)
 	finish()
 	return resp, err
 }
@@ -641,11 +692,16 @@ func visionChatWithFailover(
 	ctx context.Context,
 	db *gorm.DB,
 	tenantID string,
-	modelRef string,
+	vision visionSettings,
 	messages []modelModule.Message,
-	invoker func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig) (*modelModule.ChatResponse, error),
+	invoker func(context.Context, modelModule.ModelDriver, string, []modelModule.Message, *modelModule.APIConfig, string) (*modelModule.ChatResponse, error),
 	seed *visionModelSeed,
 ) (*modelModule.ChatResponse, error) {
+	modelRef := vision.modelID
+	timeout := time.Duration(vision.timeoutSeconds) * time.Second
+	if timeout == 0 {
+		timeout = visionChatTimeout()
+	}
 	type visionTarget struct {
 		driver    modelModule.ModelDriver
 		modelName string
@@ -700,9 +756,19 @@ func visionChatWithFailover(
 		},
 		func(ctx context.Context, t *visionTarget) error {
 			target = t
-			r, invErr := invoker(ctx, t.driver, t.modelName, messages, t.apiConfig)
+			// Give each resolved model its own budget, bounded by the parent task.
+			chatCtx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			r, invErr := invoker(chatCtx, t.driver, t.modelName, messages, t.apiConfig, vision.effort)
 			if invErr == nil {
 				resp = r
+			} else if ctx.Err() == nil && errors.Is(invErr, context.DeadlineExceeded) {
+				effort := "default"
+				if cfg := visionChatConfig(t.driver, t.modelName, vision.effort); cfg.Effort != nil {
+					effort = *cfg.Effort
+				}
+				return fmt.Errorf("request timed out (model=%s, effort=%s, timeout=%ds): %w",
+					t.modelName, effort, int64(timeout/time.Second), invErr)
 			}
 			return invErr
 		},

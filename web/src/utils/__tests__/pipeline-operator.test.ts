@@ -366,6 +366,20 @@ describe('TitleChunker per-method config round trip', () => {
 });
 
 describe('mergeOperatorFormWithPrefilledVisionModel', () => {
+  it.each([120, null])('round-trips a parser timeout of %s', (timeout) => {
+    const vlm = { llm_id: 'model-A', effort: 'high', timeout };
+    const form = transformApiConfigToForm('Parser', {
+      pdf: {},
+      vlm,
+      enable_vision_enhancement: true,
+    });
+    const api = transformFormConfigToApi('Parser', form);
+    expect(api.vlm).toMatchObject(vlm);
+    expect(
+      transformApiConfigToForm('Parser', JSON.parse(JSON.stringify(api))).vlm,
+    ).toMatchObject(vlm);
+  });
+
   const nodeForm = {
     enable_vision_enhancement: true,
     vlm: { llm_id: 'default-vlm' },

@@ -671,7 +671,7 @@ func TestPipelineParserUsesDownstreamImageWindow(t *testing.T) {
 	var got any
 	pipe.WithComponentFactory(func(name string, params map[string]any) (runtime.Component, error) {
 		if name == "Parser" {
-			got = params["_docx_image_context_size"]
+			got = params["_vision_image_context_size"]
 		}
 		return &factorySentinelStage{marker: name}, nil
 	})
@@ -683,7 +683,7 @@ func TestPipelineParserUsesDownstreamImageWindow(t *testing.T) {
 		{map[string]any{"chunks": map[string]any{"image_context_size": 12}}, 12},
 		{map[string]any{"chunks": map[string]any{"image_context_size": 0}}, 0},
 		{map[string]any{
-			"parser": map[string]any{"_docx_image_context_size": 64},
+			"parser": map[string]any{"_vision_image_context_size": 64},
 			"chunks": map[string]any{"image_context_size": 0},
 		}, 0},
 	} {
@@ -708,7 +708,7 @@ func TestSharedParserUsesSmallestImageWindow(t *testing.T) {
 	}
 	overrides := map[string]any{"parse": map[string]any{"enable_vision_enhancement": true}}
 	got := pipe.imageContextOverrides(overrides)["parse"].(map[string]any)
-	if got["_docx_image_context_size"] != 2 || got["enable_vision_enhancement"] != true {
+	if got["_vision_image_context_size"] != 2 || got["enable_vision_enhancement"] != true {
 		t.Fatalf("parser params = %v", got)
 	}
 	if len(overrides["parse"].(map[string]any)) != 1 {

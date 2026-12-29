@@ -30,7 +30,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,6 +43,7 @@ import (
 	"ragflow/internal/ingestion/component/progress"
 	"ragflow/internal/ingestion/component/schema"
 	"ragflow/internal/parser/chunk"
+	"ragflow/internal/parser/parser"
 	"ragflow/internal/parser/tableutil"
 	"ragflow/internal/tokenizer"
 )
@@ -326,47 +326,18 @@ func sortPDFUnits(units []schema.ChunkDoc) []schema.ChunkDoc {
 }
 
 func sortPDFUnitsWithSources(units []schema.ChunkDoc, sources [][]pdfSourceSpan) ([]schema.ChunkDoc, [][]pdfSourceSpan) {
-	type positionedUnit struct {
-		unit       schema.ChunkDoc
-		row        []float64
-		positioned bool
-		sources    []pdfSourceSpan
-	}
-	ordered := make([]positionedUnit, 0, len(units))
-	for index, unit := range units {
-		row, ok := firstPositionRow(lineRecord{pdfPositions: unit.PDFPositions, positions: unit.Positions})
-		item := positionedUnit{unit: cloneChunkDoc(unit), row: row, positioned: ok && !unit.PreserveOrder}
-		if sources != nil {
-			item.sources = sources[index]
+	boxes := make([][]float64, len(units))
+	for i, unit := range units {
+		if !unit.PreserveOrder {
+			boxes[i], _ = firstPositionRow(lineRecord{pdfPositions: unit.PDFPositions, positions: unit.Positions})
 		}
-		ordered = append(ordered, item)
 	}
-	runStart := -1
-	flush := func(end int) {
-		if runStart < 0 {
-			return
-		}
-		sort.SliceStable(ordered[runStart:end], func(i, j int) bool {
-			return pdfPosRowLess(ordered[runStart+i].row, ordered[runStart+j].row)
-		})
-		runStart = -1
-	}
-	for i := 0; i <= len(ordered); i++ {
-		positioned := i < len(ordered) && ordered[i].positioned
-		if positioned {
-			if runStart < 0 {
-				runStart = i
-			}
-			continue
-		}
-		flush(i)
-	}
-	result := make([]schema.ChunkDoc, 0, len(ordered))
+	result := make([]schema.ChunkDoc, 0, len(units))
 	var orderedSources [][]pdfSourceSpan
-	for _, item := range ordered {
-		result = append(result, item.unit)
+	for _, i := range parser.PDFReadingOrder(boxes) {
+		result = append(result, cloneChunkDoc(units[i]))
 		if sources != nil {
-			orderedSources = append(orderedSources, item.sources)
+			orderedSources = append(orderedSources, sources[i])
 		}
 	}
 	return result, orderedSources

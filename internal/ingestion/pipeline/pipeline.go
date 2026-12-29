@@ -197,7 +197,7 @@ func (p *Pipeline) imageContextOverrides(overrides map[string]any) map[string]an
 		}
 		orig, _ := overrides[id].(map[string]any)
 		params := cloneMapOrEmpty(orig)
-		params[schema.DOCXImageContextSize] = budget
+		params[schema.VisionImageContextSize] = budget
 		result[id] = params
 	}
 	return result

@@ -128,7 +128,7 @@ func (g *GrepChunksTool) Info(_ context.Context) (*schema.ToolInfo, error) {
 	}
 	return &schema.ToolInfo{
 		Name:        grepChunksToolName,
-		Desc:        grepChunksToolDescription,
+		Desc:        grepChunksToolDescription + pdfPageGuide,
 		ParamsOneOf: schema.NewParamsOneOfByJSONSchema(s),
 	}, nil
 }

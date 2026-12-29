@@ -39,7 +39,13 @@ export const VisionEnhancementFileTypes: FileType[] = [
 export function normalizeParserFormValues<T extends Record<string, any>>(
   values: T,
 ): T & {
-  vlm: { llm_id: string; system_prompt: string; lang?: string };
+  vlm: {
+    llm_id: string;
+    system_prompt: string;
+    effort?: string;
+    timeout?: number | null;
+    lang?: string;
+  };
   enable_vision_enhancement: boolean;
 } {
   const setups = Array.isArray(values?.setups) ? values.setups : [];

@@ -7,6 +7,40 @@ import (
 	"ragflow/internal/tokenizer"
 )
 
+func TestKBPromptPDFPages(t *testing.T) {
+	svc := &ChatPipelineService{}
+	figure := []any{
+		[]any{16.0, 41.0, 388.0, 71.0, 255.0},
+		[]any{16.0, 196.0, 233.0, 257.0, 267.0},
+		[]any{16.0, 56.0, 375.0, 273.0, 293.0},
+	}
+	for _, tc := range []struct {
+		name, title string
+		positions   any
+		wantNode    string
+	}{
+		{"figure", "delong-shleifer-1991.pdf", figure, "\n├── PDF page: 16"},
+		{"multiple pages", "paper.PDF", []any{[]any{17.0, 0, 1, 2, 3}, figure[0], figure[1]}, "\n├── PDF pages: 16, 17"},
+		{"first page", "paper.pdf", [][]int{{1, 0, 1, 2, 3}}, "\n├── PDF page: 1"},
+		{"nonconsecutive", "paper.pdf", [][]int64{{3, 0, 1, 2, 3}, {5, 0, 1, 2, 3}}, "\n├── PDF pages: 3, 5"},
+		{"missing", "paper.pdf", nil, ""},
+		{"invalid", "paper.pdf", []any{nil, []any{16}, []any{0, 0, 1, 2, 3}, []any{1.5, 0, 1, 2, 3}}, ""},
+		{"spreadsheet", "table.xlsx", figure, ""},
+		{"word", "paper.docx", figure, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chunks := []map[string]any{{
+				"docnm_kwd": tc.title, "positions": tc.positions, "content_with_weight": "FIGURE 4",
+			}}
+			got := svc.kbPrompt(map[string]any{"chunks": chunks}, 8000)
+			want := "\nID: 0\n├── Title: " + tc.title + tc.wantNode + "\n└── Content:\nFIGURE 4"
+			if len(got) != 1 || got[0] != want {
+				t.Fatalf("blocks = %q, want [%q]", got, want)
+			}
+		})
+	}
+}
+
 func TestKbPrompt_Empty(t *testing.T) {
 	if got := KbPrompt(nil, 100); got != "" {
 		t.Errorf("expected empty for nil chunks")

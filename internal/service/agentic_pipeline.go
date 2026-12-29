@@ -279,7 +279,14 @@ func (s *ChatPipelineService) agenticRag(
 
 		var reasoning strings.Builder
 		onDelta, closeThinking := newAgenticOnDelta(emitResult, &reasoning)
-		final, runErr := agentic_rag.Run(runCtx, agentic_rag.Input{
+		// Run emits its whole answer before returning. Hold that draft until
+		// verification finishes, without interrupting progress events.
+		forward := onDelta
+		kb := agenticChartKB(query, chatDatasetIDs(chat), chain[0], agentMessages)
+		if kb != "" {
+			forward = func(_, progress string) { onDelta("", progress) }
+		}
+		input := agentic_rag.Input{
 			Model:           model,
 			SynthModel:      synth,
 			Messages:        agentMessages,
@@ -293,8 +300,22 @@ func (s *ChatPipelineService) agenticRag(
 			Stream:          stream,
 			ToolCallCounts:  toolCounts,
 			ToolCallErrors:  toolErrors,
-			OnDelta:         onDelta,
-		})
+			OnDelta:         forward,
+		}
+		var viewer *agenticSourceView
+		if kb != "" && len(input.DatasetIDs) == 1 && len(chain) == 1 && sourceLookupEnabled(query) {
+			viewer = newAgenticSourceView(kb, docIDs, registry)
+			input.SourceViewer = viewer
+		}
+		final, runErr := agentic_rag.Run(runCtx, input)
+		var receipt string
+		if runErr == nil && kb != "" {
+			receipt = viewer.receipt(final)
+			if receipt == "" {
+				final, receipt = verifyAgenticChart(runCtx, kb, query, final, registry, chain[0], chatCfg, fetchChunksByIDs)
+			}
+			onDelta(final, "")
+		}
 		closeThinking()
 		usageFields := agenticUsageFields(runCtx, tokenizer.GetRunUsage(runCtx))
 		if runErr != nil {
@@ -342,12 +363,14 @@ func (s *ChatPipelineService) agenticRag(
 		// exists: nothing else tells the client. The chat page renders it under
 		// the answer, and a caller comparing runs reads it instead of grepping
 		// the server log.
-		promptTokens, completionTokens, totalTokens, _ := tokenizer.GetRunUsage(runCtx).Snapshot()
+		usage := tokenizer.GetRunUsage(runCtx)
+		promptTokens, completionTokens, totalTokens, calls := usage.Snapshot()
 
 		// Persist the same thinking and final answer the stream renders, with
 		// the final answer's citation handles compacted against its reference.
 		emitResult(AsyncChatResult{
 			Answer:                answer,
+			Prompt:                receipt,
 			Reference:             reference,
 			Final:                 true,
 			AnswerIsAuthoritative: true,
@@ -355,6 +378,8 @@ func (s *ChatPipelineService) agenticRag(
 				PromptTokens:     promptTokens,
 				CompletionTokens: completionTokens,
 				TotalTokens:      totalTokens,
+				LLMCalls:         calls,
+				LLMTurns:         usage.CallSnapshot(),
 			},
 			ElapsedMs: float64(time.Since(turnStarted).Milliseconds()),
 		})

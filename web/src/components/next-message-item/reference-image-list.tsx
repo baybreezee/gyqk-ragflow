@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/carousel';
 import { useSetModalState } from '@/hooks/common-hooks';
 import { IReferenceChunk } from '@/interfaces/database/chat';
-import { buildCitationDisplayMap, resolveCitationChunk } from '@/utils/chat';
+import { type ImageItem, pdfPage, referenceImages } from './reference-images';
 import { middleEllipsis } from '@/utils/common-util';
 import { RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useMemo, type MouseEvent } from 'react';
@@ -35,14 +35,6 @@ import { Button } from '../ui/button';
 type IProps = {
   referenceChunks?: IReferenceChunk[] | Record<string, IReferenceChunk>;
   messageContent: string;
-};
-
-type ImageItem = {
-  id: string;
-  documentId: string;
-  documentName: string;
-  index: number;
-  chunk: IReferenceChunk;
 };
 
 const getButtonVisibilityClass = (imageCount: number) => {
@@ -61,17 +53,14 @@ const getButtonVisibilityClass = (imageCount: number) => {
  * Only wraps with PhotoView when the image URL is ready to prevent
  * PhotoView from registering an empty src which causes blank preview.
  *
- * @param id - The image identifier used to fetch the image
- * @param documentId - The document identifier for the image
- * @param index - The display index of the image in the list
  */
-function ImagePhotoView({
-  id,
-  documentId,
-  documentName,
-  index,
-  chunk,
-}: ImageItem) {
+function ImagePhotoView({ chunk, numbers }: ImageItem) {
+  const {
+    image_id: id,
+    document_id: documentId,
+    document_name: documentName,
+  } = chunk;
+  const page = pdfPage(chunk);
   const src = useDocumentImageUrl(id, documentId);
   const { visible, showModal, hideModal } = useSetModalState();
   const handlePreviewClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -85,15 +74,15 @@ function ImagePhotoView({
         <Image
           id={id}
           documentId={documentId}
-          className="h-40 w-full"
-          label={`[${index + 1}]`}
+          className="h-40 w-full object-contain"
+          label={numbers.map((n) => '[' + n + ']').join(' ')}
         />
       </div>
       <Button
         variant="secondary"
         title={documentName}
         onClick={handlePreviewClick}
-        // className="mt-2 flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight text-text-secondary "
+        className="mt-1 w-full min-w-0 gap-1 px-2 text-xs"
       >
         <span className="shrink-0 [&>img]:h-4 [&>img]:w-4 [&>svg]:h-4 [&>svg]:w-4">
           <FileIcon id={documentId} name={documentName} width={14}></FileIcon>
@@ -101,6 +90,7 @@ function ImagePhotoView({
         <span className="min-w-0 flex-1 truncate">
           {middleEllipsis(documentName, 10, 6)}
         </span>
+        {page && <span className="shrink-0 tabular-nums">p. {page}</span>}
       </Button>
     </div>
   );
@@ -155,24 +145,16 @@ function ImageCarousel({ images }: { images: ImageItem[] }) {
         }}
       >
         <CarouselContent>
-          {images.map(({ id, documentId, documentName, index, chunk }) => (
+          {images.map((item) => (
             <CarouselItem
-              key={index}
-              className="
-              basis-full
-              @sm:basis-1/2
-              @md:basis-1/3
-              @lg:basis-1/4
-              @2xl:basis-1/6
-              "
+              key={item.numbers[0]}
+              className={
+                images.length <= 2
+                  ? 'basis-full @sm:basis-1/2'
+                  : 'basis-full @sm:basis-1/2 @md:basis-1/3 @lg:basis-1/4 @2xl:basis-1/6'
+              }
             >
-              <ImagePhotoView
-                id={id}
-                documentId={documentId}
-                documentName={documentName}
-                index={index}
-                chunk={chunk}
-              ></ImagePhotoView>
+              <ImagePhotoView {...item} />
             </CarouselItem>
           ))}
         </CarouselContent>
@@ -187,30 +169,10 @@ export function ReferenceImageList({
   referenceChunks,
   messageContent,
 }: IProps) {
-  const images = useMemo(() => {
-    // The marker itself selects the chunk: plain-chat numeric markers index
-    // the retrieved chunks array (chip renders n + 1); agent [ID:<chunkId>]
-    // markers match the chunk's own id. Either way a citation lands on its
-    // own chunk regardless of the payload's retrieval order.
-    const keyToPosition = buildCitationDisplayMap(messageContent);
-
-    return [...keyToPosition.entries()]
-      .map(([key, position]) => {
-        const chunk = resolveCitationChunk(referenceChunks, key);
-        if (!chunk?.image_id || !chunk?.document_id) {
-          return null;
-        }
-        return {
-          id: chunk.image_id,
-          documentId: chunk.document_id,
-          documentName: chunk.document_name,
-          index: typeof key === 'number' ? key : position,
-          chunk,
-        } as ImageItem;
-      })
-      .filter((item): item is ImageItem => item !== null)
-      .sort((a, b) => a.index - b.index);
-  }, [messageContent, referenceChunks]);
+  const images = useMemo(
+    () => referenceImages(referenceChunks, messageContent),
+    [messageContent, referenceChunks],
+  );
 
   const imageCount = images?.length || 0;
 

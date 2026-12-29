@@ -126,10 +126,12 @@ type ParserComponent struct {
 // language is an optional override for the response language; empty follows the
 // knowledge base language, which also drives tokenization.
 type visionSettings struct {
-	docxImageContextSize int
-	modelID              string
-	systemPrompt         string
-	language             string
+	imageContextSize int
+	modelID          string
+	effort           string
+	timeoutSeconds   int
+	systemPrompt     string
+	language         string
 }
 
 // NewParserComponent constructs a Parser from a DSL param map.
@@ -142,7 +144,7 @@ type visionSettings struct {
 //
 //	{
 //	  "enable_vision_enhancement": bool,
-//	  "vlm":                  {"llm_id": string, "system_prompt": string, "lang": string},
+//	  "vlm":                  {"llm_id": string, "system_prompt": string, "lang": string, "effort": string, "timeout": int},
 //	  "pdf":                  map[string]any,
 //	  "docx":                 map[string]any,
 //	  ...
@@ -167,8 +169,8 @@ func NewParserComponent(params map[string]any) (runtime.Component, error) {
 		}
 	}
 	var vision visionSettings
-	if size, ok := schema.NumericFromAny(params[schema.DOCXImageContextSize]); ok {
-		vision.docxImageContextSize = int(size)
+	if size, ok := schema.NumericFromAny(params[schema.VisionImageContextSize]); ok {
+		vision.imageContextSize = int(size)
 	}
 	if raw, exists := params["vlm"]; exists {
 		vlm, ok := raw.(map[string]any)
@@ -179,6 +181,27 @@ func NewParserComponent(params map[string]any) (runtime.Component, error) {
 			vision.modelID, ok = rawID.(string)
 			if !ok {
 				return nil, errors.New("parser: vlm.llm_id must be a string")
+			}
+		}
+		// An omitted or cleared timeout inherits the deployment's default.
+		if rawTimeout := vlm["timeout"]; rawTimeout != nil {
+			seconds, numeric := schema.NumericFromAny(rawTimeout)
+			if !numeric || seconds < 1 || seconds > 600 || seconds != float64(int(seconds)) {
+				return nil, errors.New("parser: vlm.timeout must be an integer from 1 to 600 seconds")
+			}
+			vision.timeoutSeconds = int(seconds)
+		}
+		if rawEffort, exists := vlm["effort"]; exists {
+			vision.effort, ok = rawEffort.(string)
+			if !ok {
+				return nil, errors.New("parser: vlm.effort must be a string")
+			}
+			switch vision.effort {
+			case "", "default":
+				vision.effort = ""
+			case "none", "low", "medium", "high", "xhigh", "max":
+			default:
+				return nil, errors.New("parser: invalid vlm.effort")
 			}
 		}
 		if rawPrompt, exists := vlm["system_prompt"]; exists {

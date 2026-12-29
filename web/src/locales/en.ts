@@ -3097,6 +3097,17 @@ Best for: Documents with flowing, contextually connected content — such as boo
         'No PaddleOCR models added. Use DeepDoc for local OCR, or add a PaddleOCR model in model settings.',
       imageTextSourceRequired:
         'Images need a text source: keep OCR or vision enhancement on.',
+      visionEffort: 'Reasoning effort',
+      visionTimeout: 'Request timeout (seconds)',
+      visionTimeoutDefault: 'Leave blank for the system default',
+      visionTimeoutTip:
+        'Wait up to 1–600 seconds per vision enhancement request. Higher reasoning effort may need more time. Parsing continues if a request times out.',
+      visionTimeoutRange:
+        'Enter a whole number from 1 to 600. Invalid entries revert to the last valid value.',
+      visionEffortDefault: 'Default',
+      visionEffortLowDefault: 'Default (low)',
+      visionEffortTip:
+        'Applies to vision enhancement on the next parse. Higher effort may increase processing time and cost.',
       visionEnhancementPromptTip:
         'Custom instruction for the vision model. Leave empty to use the built-in prompt.',
       enableChildrenDelimiters: 'Child chunk are used for retrieval',

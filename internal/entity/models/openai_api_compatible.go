@@ -80,6 +80,18 @@ func (m *OpenAIAPICompatibleModel) ListModels(ctx context.Context, apiConfig *AP
 	return filtered, nil
 }
 
+func buildCompatibleNonStreamBody(cfg *ChatConfig, modelName string, messages []Message) map[string]any {
+	body := buildRequestBody(cfg, modelName, messages, false)
+	if cfg != nil && cfg.Vision != nil && *cfg.Vision && cfg.Effort != nil && *cfg.Effort != "" &&
+		strings.HasPrefix(strings.ToLower(modelName), "gpt-6") {
+		// These endpoints accept reasoning_effort instead of the vLLM thinking flag.
+		body["reasoning_effort"] = *cfg.Effort
+		return body
+	}
+	applyVllmCompatibleThinking(body, modelName, cfg)
+	return body
+}
+
 // ChatWithMessages sends multiple messages with roles and returns response
 func (m *OpenAIAPICompatibleModel) ChatWithMessages(ctx context.Context, modelName string, messages []Message, apiConfig *APIConfig, chatModelConfig *ChatConfig, modelUsage *common.ModelUsage) (*ChatResponse, error) {
 	if err := m.baseModel.APIConfigCheck(apiConfig); err != nil {
@@ -96,8 +108,7 @@ func (m *OpenAIAPICompatibleModel) ChatWithMessages(ctx context.Context, modelNa
 	}
 
 	// Build request body
-	reqBody := buildRequestBody(chatModelConfig, modelName, messages, false)
-	applyVllmCompatibleThinking(reqBody, modelName, chatModelConfig)
+	reqBody := buildCompatibleNonStreamBody(chatModelConfig, modelName, messages)
 
 	body, err := m.baseModel.doRequest(ctx, url, apiConfig, reqBody, nonStreamCallTimeout)
 	if err != nil {

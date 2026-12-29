@@ -628,7 +628,7 @@ func (a *NLPRetrievalAdapter) resolveRerankModel(
 // (returns zero values) so a single bad chunk from the doc engine
 // can't break the whole result list.
 func translateChunk(raw map[string]any) RetrievalChunk {
-	return RetrievalChunk{
+	chunk := RetrievalChunk{
 		ID:               StringFromMap(raw, "chunk_id"),
 		Content:          contentFromMap(raw),
 		DocumentID:       StringFromMap(raw, "doc_id"),
@@ -640,12 +640,13 @@ func translateChunk(raw map[string]any) RetrievalChunk {
 		Positions:        firstValueFromMap(raw, "positions", "position_int"),
 		MomID:            StringFromMap(raw, "mom_id"),
 		ChunkIndex:       IntFromMap(raw, "chunk_order_int"),
-		PageNum:          IntFromMap(raw, "page_num_int"),
 		Highlight:        StringFromMap(raw, "highlight"),
 		Score:            scoreFromMap(raw),
 		TermSimilarity:   scoreValueFromMap(raw, "term_similarity"),
 		VectorSimilarity: scoreValueFromMap(raw, "vector_similarity"),
 	}
+	chunk.SetPageNumbers(raw)
+	return chunk
 }
 
 // IntFromMap, StringFromMap, FirstStringFromMap and NumberFromMap are
