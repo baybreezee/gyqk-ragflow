@@ -165,6 +165,7 @@ func TestDocumentListIncludesScheduledIngestionStatus(t *testing.T) {
 	}
 	if err := db.Create(&entity.Document{
 		ID:           "doc-scheduled",
+		ContentHash:  sp("test-digest"),
 		KbID:         "kb-1",
 		ParserID:     "naive",
 		ParserConfig: entity.JSONMap{},
@@ -204,6 +205,12 @@ func TestDocumentListIncludesScheduledIngestionStatus(t *testing.T) {
 	}
 
 	dao := NewDocumentDAO()
+	for _, hash := range []string{"test-digest", "other-digest"} {
+		matched, total, err := dao.ListByKBIDWithOptions(t.Context(), db, DocumentListOptions{KbID: "kb-1", ContentHashes: []string{hash}, Limit: 100})
+		if err != nil || int(total) != len(matched) || (len(matched) == 1) != (hash == "test-digest") {
+			t.Fatalf("incorrect document hash scope: %s %v %v", hash, total, err)
+		}
+	}
 	documents, total, err := dao.ListByKBIDWithOptions(t.Context(), db, DocumentListOptions{
 		KbID:    "kb-1",
 		OrderBy: "create_time",

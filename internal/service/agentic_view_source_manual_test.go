@@ -323,11 +323,11 @@ func TestTableNoteReplay(t *testing.T) {
 	if len(scope) != 1 || scope[0] != doc {
 		t.Fatal("failed to bind selected document")
 	}
-	excluded := context.WithValue(ctx, focusedDocumentKey{}, "nonexistent")
+	excluded := context.WithValue(ctx, focusedDocumentKey{}, []string{"nonexistent"})
 	if len(fetchChunksByIDs(excluded, []string{kb}, reg.IDs())) != 0 {
 		t.Fatal("raw citation escaped document scope")
 	}
-	ctx = context.WithValue(ctx, focusedDocumentKey{}, doc)
+	ctx = context.WithValue(ctx, focusedDocumentKey{}, []string{doc})
 	rows = fetchChunksByIDs(ctx, []string{kb}, reg.IDs())
 	if len(rows) != 1 {
 		t.Fatal("lost selected document")

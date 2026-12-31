@@ -126,6 +126,7 @@ type DocumentListOptions struct {
 	Types              []string
 	Suffixes           []string
 	Name               string
+	ContentHashes      []string
 	DocIDs             []string
 	DocIDFilterApplied bool
 	AccessScope        *permission.QueryScope
@@ -381,6 +382,9 @@ func applyDocumentListFilters(query *gorm.DB, opts DocumentListOptions, qualifie
 	}
 	if opts.Name != "" {
 		query = query.Where(column("name")+" = ?", opts.Name)
+	}
+	if len(opts.ContentHashes) > 0 {
+		query = query.Where(column("content_hash")+" IN ?", opts.ContentHashes)
 	}
 	// The document ID clause is not gated on DocIDFilterApplied here: with the
 	// flag false and IDs present, applying them narrows the query instead of

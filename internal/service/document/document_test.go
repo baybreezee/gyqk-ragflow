@@ -5969,3 +5969,53 @@ func TestRenameDocumentChunkStore(t *testing.T) {
 		})
 	}
 }
+
+func TestChatBatchUploadSourcesAndIngest(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	factory := storage.GetStorageFactory()
+	original := factory.GetStorage()
+	factory.SetStorage(newFakeUploadStorage())
+	t.Cleanup(func() { factory.SetStorage(original) })
+	ensureTestTenantOwner(t, "user-1", "tenant-1")
+	kb := &entity.Knowledgebase{ID: "kb-1", TenantID: "tenant-1", CreatedBy: "user-1", Name: "chat-import", ParserID: "general", Status: sptr("1"), ParserConfig: entity.JSONMap{
+		"Parser:HipSignsRhyme": map[string]any{"markdown": map[string]any{}, "text&code": map[string]any{}},
+	}}
+	if err := db.Create(kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := permission.WithIdentity(t.Context(), "user-1", "tenant-1")
+	svc := testDocumentService(t)
+	files := []*multipart.FileHeader{makeTestFileHeader(t, "file", "甲.md", []byte("abc")), makeTestFileHeader(t, "file", "乙.txt", []byte("second"))}
+	docs, errs := svc.UploadLocalDocuments(ctx, kb, files, "", nil)
+	if len(errs) > 0 || len(docs) != 2 || docs[0]["content_hash"] != "06b05ab6733a618578af5f94892f3950" {
+		t.Fatalf("upload failed: %v", errs)
+	}
+	ids := []string{docs[0]["id"].(string), docs[1]["id"].(string)}
+	store := newMetadataDocEngine(map[string]map[string]any{}, map[string]string{ids[0]: kb.ID, ids[1]: kb.ID})
+	svc.docEngine = store
+	svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), store)
+	for _, path := range []string{"主题/甲.md", "备份/甲.md", "备份/甲.md"} {
+		resp, _, err := svc.BatchUpdateDocumentMetadatas(ctx, kb.ID, &MetadataSelector{DocumentIDs: ids[:1]}, []MetadataUpdate{
+			{Key: "source_path", Value: []any{path}}, {Key: "import_batch", Value: []any{"batch-1"}},
+		}, nil)
+		if err != nil || resp.MatchedDocs != 1 {
+			t.Fatalf("source update failed: %v", err)
+		}
+	}
+	if got := store.records[ids[0]]["source_path"]; !reflect.DeepEqual(got, []any{"主题/甲.md", "备份/甲.md"}) {
+		t.Fatalf("paths: %#v", got)
+	}
+	publisher := &recordingTaskPublisher{}
+	svc.ingestionTaskSvc.SetTaskPublisher(publisher)
+	svc.ingestionTaskSvc.SetTierResolver(func(context.Context, string) (common.Tier, error) { return common.TierDefault, nil })
+	req := &IngestDocumentRequest{DocIDs: ids, Run: float64(1), Delete: true}
+	for i := 0; i < 2; i++ {
+		if _, err := svc.Ingest(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(publisher.messages) != 2 {
+		t.Fatalf("expected exactly two tasks, got %d", len(publisher.messages))
+	}
+}

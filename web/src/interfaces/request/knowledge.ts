@@ -35,6 +35,7 @@ export interface IFetchKnowledgeListRequestParams {
 }
 
 export interface IFetchDocumentListRequestBody {
+  content_hash?: string[];
   suffix?: string[];
   run_status?: string[];
   return_empty_metadata?: boolean;

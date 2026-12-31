@@ -30,7 +30,12 @@ func TestChatDocumentFocus(t *testing.T) {
 	if _, err := chatDocumentFocus(t.Context(), ds, opts); err == nil {
 		t.Fatal("accepted unauthenticated request")
 	}
-	for _, id := range []any{nil, "", 1, "missing", "running", "empty", "outside"} {
+	insertTestDoc(t, "ok2", "kb", 1, 1)
+	insertTestIngestionTaskWithStatus(t, "t5", "user-1", "ok2", "kb", common.COMPLETED)
+	if ids, err := chatDocumentFocus(ctx, ds, map[string]any{"focus_document_id": []any{"ok2", "ok"}}); err != nil || len(ids) != 2 || ids[0] != "ok2" {
+		t.Fatalf("batch rejected %v %v", ids, err)
+	}
+	for _, id := range []any{[]any{}, []any{"ok", 1}, []any{"ok", "ok"}, []any{"ok", "outside"}, []any{"ok", "running"}, []any{"ok", "empty"}, []any{"ok", "missing"}, nil, "", 1, "missing", "running", "empty", "outside"} {
 		if _, err := chatDocumentFocus(ctx, ds, map[string]any{"focus_document_id": id}); err == nil {
 			t.Errorf("accepted invalid focus %v", id)
 		}

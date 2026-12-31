@@ -9,6 +9,7 @@ export interface IApplyDatasetParserConfigResult {
 }
 
 export interface IDocumentInfo {
+  content_hash?: string;
   // chunk_num: number;
   create_date: string;
   create_time: number;

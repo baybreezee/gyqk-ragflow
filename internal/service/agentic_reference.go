@@ -190,8 +190,8 @@ func fetchChunksByIDs(ctx context.Context, datasetIDs, ids []string) []map[strin
 		Limit:        len(ids),
 	}
 	// Raw chunk citations and chart lookups run outside the agent's tool context.
-	if docID, ok := ctx.Value(focusedDocumentKey{}).(string); ok {
-		req.Filter["doc_id"] = []string{docID}
+	if docIDs, ok := ctx.Value(focusedDocumentKey{}).([]string); ok {
+		req.Filter["doc_id"] = docIDs
 	}
 	res, err := de.Search(ctx, req)
 	if err != nil {

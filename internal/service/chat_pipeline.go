@@ -433,7 +433,7 @@ func (s *ChatPipelineService) AsyncChat(
 		}
 	}
 	if _, scoped := kwargs["focus_document_id"]; scoped && (selectedEngine != engineAgenticRAG || useWebSearch) {
-		return nil, common.NewCodedError(common.CodeArgumentError, "Single-document search requires offline Agentic mode")
+		return nil, common.NewCodedError(common.CodeArgumentError, "Scoped search requires offline Agentic mode")
 	}
 	switch selectedEngine {
 	case engineAgenticRAG:

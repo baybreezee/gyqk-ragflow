@@ -732,12 +732,13 @@ func documentReadAccessScope(ctx context.Context, datasetID string) (permission.
 
 func parseDocumentListOptions(c *gin.Context, datasetID string) (dao.DocumentListOptions, string) {
 	opts := dao.DocumentListOptions{
-		KbID:     datasetID,
-		Keywords: c.Query("keywords"),
-		OrderBy:  c.DefaultQuery("orderby", "create_time"),
-		Desc:     strings.ToLower(strings.TrimSpace(c.DefaultQuery("desc", "true"))) != "false",
-		Suffixes: queryValues(c, "suffix"),
-		Types:    queryValues(c, "types"),
+		KbID:          datasetID,
+		Keywords:      c.Query("keywords"),
+		OrderBy:       c.DefaultQuery("orderby", "create_time"),
+		Desc:          strings.ToLower(strings.TrimSpace(c.DefaultQuery("desc", "true"))) != "false",
+		Suffixes:      queryValues(c, "suffix"),
+		ContentHashes: queryValues(c, "content_hash"),
+		Types:         queryValues(c, "types"),
 	}
 
 	opts.RunStatuses = normalizeRunStatusFilter(queryValues(c, "run", "run_status", "ingestion_status"))
@@ -1298,6 +1299,7 @@ func mapDocumentListItem(doc *entity.DocumentListItem, metaFields map[string]int
 		"location":               stringValue(doc.Location),
 		"token_count":            doc.TokenNum,
 		"chunk_count":            doc.ChunkNum,
+		"content_hash":           stringValue(doc.ContentHash),
 		"progress":               doc.Progress,
 		"progress_msg":           stringValue(doc.ProgressMsg),
 		"latest_ingestion_event": latestEvent,

@@ -19,7 +19,7 @@ export type RunChatCompletionStreamParams = {
   chatId?: string;
   question: string;
   files?: IMessage['files'];
-  focusDocumentId?: string;
+  focusDocumentId?: string | string[];
   enableThinking?: string;
   enableInternet?: boolean;
   llmSetting?: Variable;

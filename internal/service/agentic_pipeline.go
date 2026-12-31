@@ -93,8 +93,8 @@ func (s *ChatPipelineService) agenticRag(
 		return nil, err
 	}
 	if focus != nil {
-		ctx = context.WithValue(ctx, focusedDocumentKey{}, focus[0])
-		tmpl.Content += "\nThis turn is restricted to a single selected document. Search it before answering. Use conversation history only to understand the question. Cite evidence from this document only. If evidence is missing, state what could not be established."
+		ctx = context.WithValue(ctx, focusedDocumentKey{}, focus)
+		tmpl.Content += "\nThis turn is restricted to the selected documents. Search them before answering. Use conversation history only to understand the question. Cite evidence from these documents only. If evidence is missing, state what could not be established."
 	}
 	out := make(chan AsyncChatResult, 16)
 	// Wire the document-metadata resolver the metadata_search tool needs. The
@@ -228,9 +228,13 @@ func (s *ChatPipelineService) agenticRag(
 			}
 		}
 		docIDs := s.chatMetadataDocIDs(runCtx, chat, lastUserQuestion(messages), chain[0], focus, chatDatasetIDs(chat))
-		if focus != nil && (len(docIDs) != 1 || docIDs[0] != focus[0]) {
-			sendResult(AsyncChatResult{Answer: "**ERROR**: The selected document is excluded by the chat filters.", Final: true})
-			return
+		if focus != nil {
+			docIDs = constrainDocIDs(focus, docIDs)
+			if len(docIDs) == 0 {
+				sendResult(AsyncChatResult{Answer: "**ERROR**: The selected documents are excluded by the chat filters.", Final: true})
+				return
+			}
+			runCtx = context.WithValue(runCtx, focusedDocumentKey{}, docIDs)
 		}
 		modelType := entity.ModelTypeChat.String()
 		if info := chain[0].Info(); info != nil && entity.ModelTypeFromStrings(info.ModelTypes).Has(entity.ModelTypeImage2Text) {
@@ -364,7 +368,7 @@ func (s *ChatPipelineService) agenticRag(
 		}
 		reference := map[string]interface{}{}
 		if quote {
-			reference, answer = s.buildAgenticReference(ctx, chatDatasetIDs(chat), answer, registry)
+			reference, answer = s.buildAgenticReference(runCtx, chatDatasetIDs(chat), answer, registry)
 		} else {
 			if len(agentic_rag.CitedIDsFromMarkers(answer, registry)) > 0 || len(agentic_rag.ExtractCitedChunkIDs(answer)) > 0 {
 				common.InfoCtx(ctx, "agentic citations suppressed by quote=false")
@@ -696,29 +700,54 @@ func chatDatasetIDs(chat *entity.Chat) []string {
 	return ids
 }
 
-// A client may narrow retrieval to a ready document in the bound dataset.
+// A client may narrow retrieval to ready documents in the bound dataset.
 // Never translate a stale selection or a denied lookup into unrestricted search.
 func chatDocumentFocus(ctx context.Context, datasets []string, kwargs map[string]any) ([]string, error) {
 	raw, present := kwargs["focus_document_id"]
 	if !present {
 		return nil, nil
 	}
-	id, ok := raw.(string)
-	unavailable := common.NewCodedError(common.CodeArgumentError, "Selected document is unavailable or not ready")
-	if !ok || strings.TrimSpace(id) == "" || len(datasets) != 1 {
+	unavailable := common.NewCodedError(common.CodeArgumentError, "Selected documents unavailable or not ready")
+	var requested []string
+	switch value := raw.(type) {
+	case string:
+		requested = []string{value}
+	case []string:
+		requested = value
+	case []any:
+		for _, item := range value {
+			id, ok := item.(string)
+			if !ok {
+				return nil, unavailable
+			}
+			requested = append(requested, id)
+		}
+	}
+	if len(datasets) != 1 || len(requested) == 0 || len(requested) > 4096 {
 		return nil, unavailable
 	}
-	ids, err := ListReadableDocumentIDs(ctx, datasets, []string{id})
-	if err != nil || len(ids) != 1 || ids[0] != id {
+	for _, id := range requested {
+		if strings.TrimSpace(id) == "" || len(id) > 32 {
+			return nil, unavailable
+		}
+	}
+	ids, err := ListReadableDocumentIDs(ctx, datasets, requested)
+	if err != nil || len(ids) != len(requested) || len(constrainDocIDs(requested, ids)) != len(requested) {
 		return nil, unavailable
 	}
-	doc, err := dao.NewDocumentDAO().GetByID(ctx, dao.DB, id)
-	if err != nil || doc == nil || doc.KbID != datasets[0] || doc.ChunkNum < 1 {
+	docs, err := dao.NewDocumentDAO().GetByIDs(ctx, dao.DB, ids)
+	if err != nil || len(docs) != len(ids) {
 		return nil, unavailable
 	}
-	task, err := dao.NewIngestionTaskDAO().GetByDocumentID(ctx, dao.DB, id)
-	if err != nil || task == nil || doc.IngestionStatusWith(task.Status) != common.COMPLETED {
+	tasks, err := dao.NewIngestionTaskDAO().GetLatestByDocumentIDs(ctx, dao.DB, ids)
+	if err != nil {
 		return nil, unavailable
 	}
-	return ids, nil
+	for _, doc := range docs {
+		task := tasks[doc.ID]
+		if doc.KbID != datasets[0] || doc.ChunkNum < 1 || task == nil || doc.IngestionStatusWith(task.Status) != common.COMPLETED {
+			return nil, unavailable
+		}
+	}
+	return requested, nil
 }

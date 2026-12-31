@@ -114,7 +114,7 @@ export const useSendMessage = () => {
     }: {
       message: IMessage;
       currentConversationId?: string;
-      focusDocumentId?: string;
+      focusDocumentId?: string | string[];
     } & NextMessageInputOnPressEnterParameter) => {
       const sessionId = currentConversationId ?? conversationId;
 
@@ -199,7 +199,7 @@ export const useSendMessage = () => {
       focusDocumentId,
       onSessionReady,
     }: NextMessageInputOnPressEnterParameter & {
-      focusDocumentId?: string;
+      focusDocumentId?: string | string[];
       onSessionReady?: (id: string) => void;
     }) => {
       if (trim(value) === '' || isStreaming) return;
