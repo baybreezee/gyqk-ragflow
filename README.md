@@ -1,3 +1,34 @@
+# 盖亚知识库 · GYQK RAGFlow
+
+基于 [RAGFlow v1.1.0](https://github.com/infiniflow/ragflow/tree/43ee1ef65c11b15f6979c7a487fed7cc47a3da98) 的独立定制版，保留 [Apache 2.0 许可证](LICENSE)。首次导入采用源码快照，后续按功能分开提交。上游自动发布任务存放在 `.github/upstream-workflows/`，默认不运行。
+
+| 能力 | 本版改动 |
+| --- | --- |
+| 导入 | 在对话框添加文件或文件夹，预览、去重、分批上传，沿用知识库解析配置 |
+| 问答范围 | 可仅查询本次导入的文档，服务端校验所属知识库及解析状态 |
+| PDF 图表 | 解析时补充邻近正文和页序，回答时可附带命中的原图 |
+| Agentic | 视觉问题可复核原图，满足条件时可先看图再查同篇资料 |
+| 表格引用 | 按同文档、邻近位置和文字匹配补回单页原表，合并重复缩略图 |
+
+### 在新环境启动
+
+建议使用 Linux x86-64、Docker BuildKit、Docker Compose v2 和 OpenSSL。保留克隆目录中的 `.git`，构建时会读取版本信息。首次构建需要下载模型和原生依赖。请在仓库根目录执行。
+
+```sh
+bash docker/init-local-env.sh
+docker compose -p gyqk-ragflow -f docker/docker-compose.yml config --quiet
+docker build -t gyqk-ragflow:local .
+docker compose -p gyqk-ragflow -f docker/docker-compose.yml up -d
+curl -fsS http://127.0.0.1:8080/api/v1/system/healthz
+```
+
+- 默认仅在本机 [8080 端口](http://127.0.0.1:8080) 提供网页。已有实例占用该端口时，请先调整 `docker/docker-compose.yml` 的主机端口。
+- 初始化脚本根据 [配置模板](docker/.env.example) 为新环境生成独立密码，已有 `docker/.env` 时会退出。请单独保管该文件。原有数据库须沿用配套配置和卷。
+- 登录后配置嵌入模型、视觉解析模型和支持图片输入的对话模型。创建知识库后，在 `docker/.env` 填入 `RAGFLOW_CHART_KB_ID`，保留 `RAGFLOW_AGENTIC_VIEW_SOURCE=1`，再次执行上面的 `up -d`。绑定该库后，用 Agentic 模式测试。
+- 仓库不含实际知识库、同步凭据、模型账号或运行镜像。以下为上游文档，本站部署以本节为准。
+
+---
+
 <div align="center">
 <a href="https://cloud.ragflow.io/">
 <img src="https://raw.githubusercontent.com/infiniflow/ragflow/main/web/src/assets/logo-with-text.svg" width="520" alt="ragflow logo">

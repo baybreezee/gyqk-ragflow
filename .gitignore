@@ -348,3 +348,5 @@ desktop/src-tauri/icons/
 /docker/data/
 .env.local
 *.local.env
+
+/docker/.env.local.*

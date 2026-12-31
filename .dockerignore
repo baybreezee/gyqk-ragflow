@@ -72,3 +72,4 @@ deepdoc_ee_models/.superseded*/
 
 docker/.longwang-init
 docker/.env.local
+docker/.env.local.*
