@@ -86,6 +86,8 @@ interface NextMessageInputProps {
   onUpload?: NonNullable<FileUploadProps['onUpload']>;
   removeFile?(file: File): void;
   showReasoning?: boolean;
+  datasetUploadAction?: React.ReactNode;
+  blockAttachments?: boolean;
   showInternet?: boolean;
   resize?: 'none' | 'vertical' | 'horizontal' | 'both';
 }
@@ -104,6 +106,8 @@ export function NextMessageInput({
   onPressEnter,
   removeFile,
   showReasoning = false,
+  datasetUploadAction,
+  blockAttachments = false,
   showInternet = false,
 }: NextMessageInputProps) {
   const { t } = useTranslation();
@@ -268,7 +272,7 @@ export function NextMessageInput({
       onUpload={onUpload}
       onFileReject={onFileReject}
       className="relative w-full items-center"
-      disabled={isUploading || disabled}
+      disabled={isUploading || disabled || blockAttachments}
     >
       <FileUploadDropzone
         tabIndex={-1}
@@ -352,6 +356,7 @@ export function NextMessageInput({
                 sideOffset={8}
                 className="min-w-52 rounded-[20px]"
               >
+                {datasetUploadAction}
                 {showUploadIcon && (
                   <FileUploadTrigger asChild>
                     <DropdownMenuItem

@@ -133,9 +133,10 @@ export const DocumentStructureKeys = {
     ] as const,
 };
 
-export const useUploadDocument = () => {
+export const useUploadDocument = (targetDatasetId?: string) => {
   const queryClient = useQueryClient();
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+  const id = targetDatasetId ?? routeId;
 
   const {
     data,

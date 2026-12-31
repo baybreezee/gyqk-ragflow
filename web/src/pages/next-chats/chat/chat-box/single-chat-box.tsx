@@ -9,7 +9,8 @@ import { ChatSessionSource, MessageType } from '@/constants/chat';
 import { useFetchChat, useGetChatSearchParams } from '@/hooks/use-chat-request';
 import { useFetchUserInfo } from '@/hooks/use-user-setting-request';
 import { IClientConversation } from '@/interfaces/database/chat';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { ChatPdfComposer } from './chat-pdf-composer';
 import {
   useGetSendButtonDisabled,
   useSendButtonDisabled,
@@ -37,6 +38,7 @@ export function SingleChatBox({ conversation }: IProps) {
     regenerateMessage,
     removeMessageById,
     handleUploadFile,
+    hasAttachments,
     removeFile,
     hydrateFromServer,
     stopOutputMessage,
@@ -61,6 +63,15 @@ export function SingleChatBox({ conversation }: IProps) {
     useClickDrawer();
 
   const showInternet = useShowInternet();
+  const [pdfActive, setPdfActive] = useState(false);
+  const datasetId =
+    currentDialog?.dataset_ids?.length === 1
+      ? currentDialog.dataset_ids[0]
+      : undefined;
+  const Input =
+    datasetId && !isReadOnlyConversation && sessionAccess.canSend
+      ? ChatPdfComposer
+      : NextMessageInput;
 
   const messageReferences = useMessageReferences(messages);
 
@@ -122,7 +133,7 @@ export function SingleChatBox({ conversation }: IProps) {
               }
               deleteDisabled={message.awaitingServerId}
               regenerateMessage={
-                isReadOnlyConversation || !sessionAccess.canSend
+                isReadOnlyConversation || !sessionAccess.canSend || pdfActive
                   ? undefined
                   : regenerateMessage
               }
@@ -133,7 +144,11 @@ export function SingleChatBox({ conversation }: IProps) {
       </div>
 
       <div className="p-5 pt-0">
-        <NextMessageInput
+        <Input
+          datasetId={datasetId ?? ''}
+          datasetName={currentDialog?.kb_names?.[0]}
+          hasAttachments={hasAttachments}
+          onPdfActive={setPdfActive}
           disabled={
             disabled || isReadOnlyConversation || !sessionAccess.canSend
           }

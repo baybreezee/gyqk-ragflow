@@ -19,6 +19,7 @@ export type RunChatCompletionStreamParams = {
   chatId?: string;
   question: string;
   files?: IMessage['files'];
+  focusDocumentId?: string;
   enableThinking?: string;
   enableInternet?: boolean;
   llmSetting?: Variable;
@@ -34,6 +35,7 @@ export async function runChatCompletionStream({
   chatId,
   question,
   files,
+  focusDocumentId,
   enableThinking,
   enableInternet,
   llmSetting,
@@ -79,6 +81,7 @@ export async function runChatCompletionStream({
         sessionId: conversationId,
         question,
         files,
+        ...(focusDocumentId && { focusDocumentId }),
         enableThinking,
         enableInternet,
         llmSetting,

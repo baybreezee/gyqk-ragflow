@@ -15,6 +15,7 @@ const mockMessages = [
   { id: 'message-id', role: MessageType.User, content: 'Message' },
 ];
 
+jest.mock('@/hooks/use-document-request', () => ({}));
 jest.mock('@/components/message-input/next', () => ({
   NextMessageInput: (props: Record<string, unknown>) =>
     mockNextMessageInput(props),

@@ -108,11 +108,13 @@ export const useSendMessage = () => {
     async ({
       message,
       currentConversationId,
+      focusDocumentId,
       enableInternet,
       enableThinking,
     }: {
       message: IMessage;
       currentConversationId?: string;
+      focusDocumentId?: string;
     } & NextMessageInputOnPressEnterParameter) => {
       const sessionId = currentConversationId ?? conversationId;
 
@@ -122,6 +124,7 @@ export const useSendMessage = () => {
         conversationId: sessionId,
         chatId,
         question: message.content,
+        ...(focusDocumentId && { focusDocumentId }),
         files: message.files,
         enableThinking,
         enableInternet,
@@ -193,7 +196,12 @@ export const useSendMessage = () => {
     async ({
       enableThinking,
       enableInternet,
-    }: NextMessageInputOnPressEnterParameter) => {
+      focusDocumentId,
+      onSessionReady,
+    }: NextMessageInputOnPressEnterParameter & {
+      focusDocumentId?: string;
+      onSessionReady?: (id: string) => void;
+    }) => {
       if (trim(value) === '' || isStreaming) return;
 
       const data = await createConversationBeforeSendMessage(value);
@@ -213,6 +221,7 @@ export const useSendMessage = () => {
         return;
       }
 
+      onSessionReady?.(targetConversationId);
       const id = uuid();
 
       const questionMessage: IMessage = {
@@ -243,6 +252,7 @@ export const useSendMessage = () => {
       setValue('');
       sendMessage({
         currentConversationId: targetConversationId,
+        focusDocumentId,
         message: {
           id,
           content: value.trim(),
@@ -289,6 +299,7 @@ export const useSendMessage = () => {
     messages,
     removeMessageById,
     handleUploadFile,
+    hasAttachments: files.length > 0,
     isUploading,
     removeFile,
     hydrateFromServer,

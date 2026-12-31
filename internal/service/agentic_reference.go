@@ -169,6 +169,8 @@ func (s *ChatPipelineService) buildAgenticReference(ctx context.Context, dataset
 	}, marked
 }
 
+type focusedDocumentKey struct{}
+
 // fetchChunksByIDs loads the cited chunks from the indexes holding the given
 // datasets, keeping the engine row shape (chunk_id / content_with_weight /
 // docnm_kwd / doc_id / kb_id / img_id / position_int) so chunksFormat can
@@ -186,6 +188,10 @@ func fetchChunksByIDs(ctx context.Context, datasetIDs, ids []string) []map[strin
 		Filter:       map[string]interface{}{"id": ids},
 		SelectFields: agenticReferenceFields,
 		Limit:        len(ids),
+	}
+	// Raw chunk citations and chart lookups run outside the agent's tool context.
+	if docID, ok := ctx.Value(focusedDocumentKey{}).(string); ok {
+		req.Filter["doc_id"] = []string{docID}
 	}
 	res, err := de.Search(ctx, req)
 	if err != nil {

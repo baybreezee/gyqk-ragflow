@@ -88,6 +88,14 @@ func (s *ChatPipelineService) agenticRag(
 	if err != nil {
 		return nil, err
 	}
+	focus, err := chatDocumentFocus(ctx, chatDatasetIDs(chat), kwargs)
+	if err != nil {
+		return nil, err
+	}
+	if focus != nil {
+		ctx = context.WithValue(ctx, focusedDocumentKey{}, focus[0])
+		tmpl.Content += "\nThis turn is restricted to a single selected document. Search it before answering. Use conversation history only to understand the question. Cite evidence from this document only. If evidence is missing, state what could not be established."
+	}
 	out := make(chan AsyncChatResult, 16)
 	// Wire the document-metadata resolver the metadata_search tool needs. The
 	// eino agentic_rag package must not import service (service imports it), so
@@ -219,7 +227,11 @@ func (s *ChatPipelineService) agenticRag(
 					zap.Bool("flipped", flipped), zap.Error(err))
 			}
 		}
-		docIDs := s.chatMetadataDocIDs(runCtx, chat, lastUserQuestion(messages), chain[0], nil, chatDatasetIDs(chat))
+		docIDs := s.chatMetadataDocIDs(runCtx, chat, lastUserQuestion(messages), chain[0], focus, chatDatasetIDs(chat))
+		if focus != nil && (len(docIDs) != 1 || docIDs[0] != focus[0]) {
+			sendResult(AsyncChatResult{Answer: "**ERROR**: The selected document is excluded by the chat filters.", Final: true})
+			return
+		}
 		modelType := entity.ModelTypeChat.String()
 		if info := chain[0].Info(); info != nil && entity.ModelTypeFromStrings(info.ModelTypes).Has(entity.ModelTypeImage2Text) {
 			modelType = entity.ModelTypeImage2Text.String()
@@ -682,4 +694,31 @@ func chatDatasetIDs(chat *entity.Chat) []string {
 		}
 	}
 	return ids
+}
+
+// A client may narrow retrieval to a ready document in the bound dataset.
+// Never translate a stale selection or a denied lookup into unrestricted search.
+func chatDocumentFocus(ctx context.Context, datasets []string, kwargs map[string]any) ([]string, error) {
+	raw, present := kwargs["focus_document_id"]
+	if !present {
+		return nil, nil
+	}
+	id, ok := raw.(string)
+	unavailable := common.NewCodedError(common.CodeArgumentError, "Selected document is unavailable or not ready")
+	if !ok || strings.TrimSpace(id) == "" || len(datasets) != 1 {
+		return nil, unavailable
+	}
+	ids, err := ListReadableDocumentIDs(ctx, datasets, []string{id})
+	if err != nil || len(ids) != 1 || ids[0] != id {
+		return nil, unavailable
+	}
+	doc, err := dao.NewDocumentDAO().GetByID(ctx, dao.DB, id)
+	if err != nil || doc == nil || doc.KbID != datasets[0] || doc.ChunkNum < 1 {
+		return nil, unavailable
+	}
+	task, err := dao.NewIngestionTaskDAO().GetByDocumentID(ctx, dao.DB, id)
+	if err != nil || task == nil || doc.IngestionStatusWith(task.Status) != common.COMPLETED {
+		return nil, unavailable
+	}
+	return ids, nil
 }

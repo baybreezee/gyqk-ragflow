@@ -315,6 +315,23 @@ func TestTableNoteReplay(t *testing.T) {
 	if len(rows) != 1 || common.FirstEngineString(rows[0]["doc_type_kwd"]) != "text" {
 		t.Fatal("missing text note")
 	}
+	// Exercise the exact selection sent by the chat PDF composer without
+	// adding any data to the configured dataset.
+	doc := common.FirstEngineString(rows[0]["doc_id"])
+	scope, err := chatDocumentFocus(ctx, []string{kb}, map[string]any{"focus_document_id": doc})
+	must(err)
+	if len(scope) != 1 || scope[0] != doc {
+		t.Fatal("failed to bind selected document")
+	}
+	excluded := context.WithValue(ctx, focusedDocumentKey{}, "nonexistent")
+	if len(fetchChunksByIDs(excluded, []string{kb}, reg.IDs())) != 0 {
+		t.Fatal("raw citation escaped document scope")
+	}
+	ctx = context.WithValue(ctx, focusedDocumentKey{}, doc)
+	rows = fetchChunksByIDs(ctx, []string{kb}, reg.IDs())
+	if len(rows) != 1 {
+		t.Fatal("lost selected document")
+	}
 	preview := chunksFormat(rows)
 	attachTablePreviews(ctx, []string{kb}, rows, preview)
 	key := common.FirstEngineString(preview[0]["source_table_id"])
