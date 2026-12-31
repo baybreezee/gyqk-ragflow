@@ -327,8 +327,10 @@ func (s *ChatPipelineService) agenticRag(
 		var receipt string
 		if runErr == nil && kb != "" {
 			receipt = viewer.receipt(final)
-			if receipt == "" {
-				final, receipt = verifyAgenticChart(runCtx, kb, query, final, registry, chain[0], chatCfg, fetchChunksByIDs)
+			if receipt == "" || jointVisualQuestion.MatchString(query) {
+				var review string
+				final, review = verifyAgenticChart(runCtx, kb, query, final, registry, chain[0], chatCfg, fetchChunksByIDs)
+				receipt = strings.TrimSpace(receipt + " " + review)
 			}
 			onDelta(final, "")
 		}

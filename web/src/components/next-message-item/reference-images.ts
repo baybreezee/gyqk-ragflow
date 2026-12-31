@@ -51,13 +51,24 @@ export function referenceImages(
 }
 
 export function pdfPage(chunk: IReferenceChunk) {
-  const page = chunk.positions?.[0]?.[0];
+  if (!/\.pdf$/i.test(chunk.document_name) || !Array.isArray(chunk.positions))
+    return;
+  const pages = [
+    ...new Set(
+      chunk.positions.map((row) =>
+        Array.isArray(row) && row.length === 5 ? row[0] : NaN,
+      ),
+    ),
+  ].sort((a, b) => a - b);
   if (
-    /\.pdf$/i.test(chunk.document_name) &&
-    Number.isInteger(page) &&
-    page > 0 &&
-    Array.isArray(chunk.positions) &&
-    chunk.positions.every((row) => row?.[0] === page)
+    pages.length === 0 ||
+    pages.some(
+      (page, index) =>
+        !Number.isSafeInteger(page) || page <= 0 || page !== pages[0] + index,
+    )
   )
-    return page;
+    return;
+  return pages.length === 1
+    ? pages[0]
+    : pages[0] + '–' + pages[pages.length - 1];
 }

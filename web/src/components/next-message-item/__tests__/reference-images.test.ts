@@ -45,3 +45,13 @@ it('resolves raw handles, respects document boundaries and hides uncertain pages
   );
   expect(cards.map((c) => pdfPage(c.chunk))).toEqual([41, undefined]);
 });
+
+it('labels consecutive page spans once and rejects gaps and incomplete boxes', () => {
+  const a = [41, 0, 10, 20, 30];
+  const b = [42, 0, 10, 20, 30];
+  expect(pdfPage({ ...note, positions: [b, a, b] })).toBe('41–42');
+  expect(
+    pdfPage({ ...note, positions: [a, [43, 0, 10, 20, 30]] }),
+  ).toBeUndefined();
+  expect(pdfPage({ ...note, positions: [a, [42]] })).toBeUndefined();
+});

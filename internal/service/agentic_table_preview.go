@@ -38,7 +38,7 @@ var agenticReferenceFields = []string{"content_with_weight", "docnm_kwd", "doc_i
 
 const tableNotePrefix = "- Visual Type: "
 
-var tableNoteHeader = regexp.MustCompile(`(?i)\btables?\b`)
+var tableNoteHeader = regexp.MustCompile(`(?i)\b(tables?|graphs?|plots?|charts?|figures?)\b`)
 
 type tableLocation struct {
 	doc   string
@@ -60,8 +60,7 @@ func precedingTable(kb string, note map[string]any) (tableLocation, bool) {
 	header, _, _ := strings.Cut(text, "\n")
 	slot.order--
 	return slot, ok && slot.order >= 0 && common.FirstEngineString(note["doc_type_kwd"]) == "text" &&
-		common.FirstEngineString(note["img_id"]) == "" &&
-		len(common.ExtractPDFPages(note["position_int"], note["page_num_int"])) == 0 &&
+		validVisualNote(kb, note) &&
 		strings.HasPrefix(header, tableNotePrefix) && tableNoteHeader.MatchString(header)
 }
 
@@ -77,7 +76,7 @@ func matchesTablePreview(note, table map[string]any) bool {
 	pages := common.ExtractPDFPages(table["position_int"], nil)
 	nums := common.ExtractPDFPages(nil, table["page_num_int"])
 	if !chartObjectKey.MatchString(id) || common.FirstEngineString(table["img_id"]) != kb+"-"+id ||
-		len(pages) != 1 || (len(nums) > 0 && !slices.Equal(nums, pages)) {
+		!validTableSpan(pages, nums) || !notePagesAgree(note, pages) {
 		return false
 	}
 	body := common.FirstEngineString(table["content_with_weight"])

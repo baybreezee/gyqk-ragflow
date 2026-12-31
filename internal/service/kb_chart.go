@@ -52,6 +52,7 @@ type kbChart struct {
 	kb, doc, key string
 	noteID       string // Only set when the cited note and the stored image have different IDs.
 	ref, page    int
+	lastPage     int // Inclusive end for a table spanning consecutive PDF pages.
 }
 
 // Only use direct image hits that made it into the final prompt. Ordinary
